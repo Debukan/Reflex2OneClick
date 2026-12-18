@@ -70,25 +70,13 @@ pub fn download(
     url: &str,
     dest: &Path,
     label: &str,
+    sha: &str,
     progress: Progress,
 ) -> Result<()> {
-    // Reuse tagged downloads across games. The installer checks the digest before use.
-    if let Some(cached) = cache_path(url) {
-        if cached.is_file() {
-            if let Some(p) = dest.parent() {
-                fs::create_dir_all(p)?;
-            }
-            if fs::copy(&cached, dest).is_ok() {
-                progress(100, &format!("{label} (cached)"));
-                return Ok(());
-            }
-            // A cache entry that cannot be copied is not worth keeping.
-            let _ = fs::remove_file(&cached);
-        }
-    }
     with_retry(progress, label, || {
         download_once(client, url, dest, label, progress)
     })?;
+    anyhow::ensure!(sha256_file(dest)? == sha, "SHA-256 mismatch for {label}");
     if let Some(cached) = cache_path(url) {
         if let Some(p) = cached.parent() {
             let _ = fs::create_dir_all(p);
@@ -106,11 +94,7 @@ pub fn download(
 
 /// Where a downloaded file is kept for next time.
 pub fn cache_dir() -> std::path::PathBuf {
-    std::env::var_os("LOCALAPPDATA")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("reflex2oneclick")
-        .join("downloads")
+    crate::data_dir().join("downloads")
 }
 
 /// Skip moving release URLs so a cached download cannot hide the next version.
@@ -154,7 +138,7 @@ fn prune_cache(dir: &Path) {
         .flatten()
         .filter_map(|e| {
             let m = e.metadata().ok()?;
-            if !m.is_file() {
+            if !m.is_file() || e.file_name() == "install.lock" {
                 return None;
             }
             Some((m.modified().ok()?, m.len(), e.path()))

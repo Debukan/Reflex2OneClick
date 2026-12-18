@@ -5,9 +5,9 @@ pub fn nvidia_driver_number(windows_version: &str) -> Option<String> {
     let digits: String = windows_version
         .split('.')
         .skip(2)
-        .collect::<Vec<_>>()
-        .join("");
-    let digits: String = digits.chars().filter(char::is_ascii_digit).collect();
+        .flat_map(str::chars)
+        .filter(char::is_ascii_digit)
+        .collect();
     if digits.len() < 5 {
         return None;
     }
@@ -15,57 +15,25 @@ pub fn nvidia_driver_number(windows_version: &str) -> Option<String> {
     Some(format!("{}.{}", &last5[..3], &last5[3..]))
 }
 
-/// NVIDIA's own driver number for the first NVIDIA adapter, or `None`.
+#[cfg(windows)]
+use crate::library::reg;
+
+#[cfg(windows)]
+fn adapter_keys() -> impl Iterator<Item = String> {
+    const BASE: &str =
+        r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+    (0..64).map(|i| format!(r"{BASE}\{i:04}"))
+}
+
 #[cfg(windows)]
 pub fn nvidia_driver() -> Option<String> {
-    use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ,
-    };
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-    fn read_sz(key: HKEY, name: &str) -> Option<String> {
-        let name_w = wide(name);
-        let mut buf = [0u16; 256];
-        let mut size: u32 = (buf.len() * 2) as u32;
-        let rc = unsafe {
-            RegGetValueW(
-                key,
-                std::ptr::null(),
-                name_w.as_ptr(),
-                RRF_RT_REG_SZ,
-                std::ptr::null_mut(),
-                buf.as_mut_ptr() as *mut _,
-                &mut size,
-            )
-        };
-        if rc != 0 {
+    adapter_keys().find_map(|sub| {
+        let provider = reg::read_sz(reg::HKLM, &sub, "ProviderName")?;
+        if !provider.to_ascii_lowercase().contains("nvidia") {
             return None;
         }
-        let n = (size as usize / 2).saturating_sub(1).min(buf.len());
-        Some(
-            String::from_utf16_lossy(&buf[..n])
-                .trim_end_matches('\0')
-                .to_owned(),
-        )
-    }
-    let base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
-    for i in 0..64 {
-        let sub = wide(&format!("{base}\\{i:04}"));
-        let mut key: HKEY = std::ptr::null_mut();
-        if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, sub.as_ptr(), 0, KEY_READ, &mut key) } != 0 {
-            continue;
-        }
-        let provider = read_sz(key, "ProviderName").unwrap_or_default();
-        let ver = read_sz(key, "DriverVersion");
-        unsafe { RegCloseKey(key) };
-        if provider.to_ascii_lowercase().contains("nvidia") {
-            if let Some(v) = ver.as_deref().and_then(nvidia_driver_number) {
-                return Some(v);
-            }
-        }
-    }
-    None
+        nvidia_driver_number(&reg::read_sz(reg::HKLM, &sub, "DriverVersion")?)
+    })
 }
 
 #[cfg(not(windows))]
@@ -94,12 +62,8 @@ impl Tier {
         matches!(self, Tier::Rtx50 | Tier::Rtx40 | Tier::Rtx2030)
     }
 }
-/// An adapter that is not a graphics card: a hypervisor's, a remote session's,
-/// or one of the software "monitors" that VR runtimes and virtual-display
-/// drivers register (Meta Virtual Monitor, an IDDCX device, a capture-card
-/// display). Windows lists these next to the real GPU, and counting them as a
-/// second vendor made the tool tell a single-GPU owner his game was starting
-/// on an integrated one (#30).
+
+/// Windows also lists virtual monitors and remote sessions as display adapters.
 pub fn is_virtual_adapter(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     [
@@ -188,77 +152,35 @@ pub fn classify(name: &str) -> Tier {
 
 /// Best GPU for Frame Warp among the installed adapters (an RTX beside an iGPU wins).
 pub fn best() -> Option<(Gpu, Tier)> {
-    let mut all: Vec<(Gpu, Tier)> = list()
-        .into_iter()
+    best_of(list())
+}
+
+fn best_of(gpus: Vec<Gpu>) -> Option<(Gpu, Tier)> {
+    gpus.into_iter()
         .map(|g| {
             let t = classify(&g.name);
             (g, t)
         })
-        .collect();
-    all.sort_by_key(|(_, t)| match t {
-        Tier::Rtx50 => 0,
-        Tier::Rtx40 => 1,
-        Tier::Rtx2030 => 2,
-        Tier::Amd => 3,
-        Tier::Unknown => 4,
-        Tier::NvidiaNoTensor => 5,
-        Tier::NotNvidia => 6,
-    });
-    all.into_iter().next()
+        .min_by_key(|(_, t)| match t {
+            Tier::Rtx50 => 0,
+            Tier::Rtx40 => 1,
+            Tier::Rtx2030 => 2,
+            Tier::Amd => 3,
+            Tier::Unknown => 4,
+            Tier::NvidiaNoTensor => 5,
+            Tier::NotNvidia => 6,
+        })
 }
 
 #[cfg(windows)]
 pub fn list() -> Vec<Gpu> {
-    use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ,
-    };
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-    fn read_sz(key: HKEY, name: &str) -> Option<String> {
-        let name_w = wide(name);
-        let mut buf = [0u16; 512];
-        let mut size: u32 = (buf.len() * 2) as u32;
-        let rc = unsafe {
-            RegGetValueW(
-                key,
-                std::ptr::null(),
-                name_w.as_ptr(),
-                RRF_RT_REG_SZ,
-                std::ptr::null_mut(),
-                buf.as_mut_ptr() as *mut _,
-                &mut size,
-            )
-        };
-        if rc != 0 {
-            return None;
-        }
-        let n = (size as usize / 2).saturating_sub(1).min(buf.len());
-        Some(
-            String::from_utf16_lossy(&buf[..n])
-                .trim_end_matches('\0')
-                .to_string(),
-        )
-    }
-    let base = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
-    let mut out = Vec::new();
-    for i in 0..64 {
-        let sub = wide(&format!("{base}\\{i:04}"));
-        let mut key: HKEY = std::ptr::null_mut();
-        let rc = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, sub.as_ptr(), 0, KEY_READ, &mut key) };
-        if rc != 0 {
-            continue;
-        }
-        let desc = read_sz(key, "DriverDesc");
-        let vendor = read_sz(key, "ProviderName").unwrap_or_default();
-        unsafe { RegCloseKey(key) };
-        if let Some(name) = desc {
-            if !name.is_empty() {
-                out.push(Gpu { name, vendor });
-            }
-        }
-    }
-    out
+    adapter_keys()
+        .filter_map(|sub| {
+            let name = reg::read_sz(reg::HKLM, &sub, "DriverDesc").filter(|s| !s.is_empty())?;
+            let vendor = reg::read_sz(reg::HKLM, &sub, "ProviderName").unwrap_or_default();
+            Some(Gpu { name, vendor })
+        })
+        .collect()
 }
 
 #[cfg(not(windows))]
@@ -293,24 +215,28 @@ mod tests {
 
     #[test]
     fn best_prefers_rtx_over_igpu() {
-        let mut all: Vec<(Gpu, Tier)> = ["AMD Radeon(TM) Graphics", "NVIDIA GeForce RTX 4090"]
-            .iter()
-            .map(|n| {
-                (
-                    Gpu {
-                        name: n.to_string(),
-                        vendor: String::new(),
-                    },
-                    classify(n),
-                )
-            })
-            .collect();
-        all.sort_by_key(|(_, t)| if *t == Tier::Rtx40 { 0 } else { 9 });
-        assert_eq!(all[0].1, Tier::Rtx40);
-        #[cfg(windows)]
-        {
-            let real = best();
-            assert!(real.is_some());
-        }
+        assert_eq!(best_of(Vec::new()), None);
+        let gpus = [
+            "AMD Radeon(TM) Graphics",
+            "Meta Virtual Monitor",
+            "NVIDIA GeForce RTX 4090",
+            "NVIDIA GeForce RTX 4070",
+        ]
+        .map(|name| Gpu {
+            name: name.into(),
+            vendor: String::new(),
+        });
+        let (gpu, tier) = best_of(gpus.into()).unwrap();
+        assert_eq!(tier, Tier::Rtx40);
+        assert_eq!(gpu.name, "NVIDIA GeForce RTX 4090");
+    }
+
+    #[test]
+    fn driver_number_uses_last_five_digits() {
+        assert_eq!(
+            nvidia_driver_number("32.0.16.1656").as_deref(),
+            Some("616.56")
+        );
+        assert_eq!(nvidia_driver_number("32.0.16"), None);
     }
 }

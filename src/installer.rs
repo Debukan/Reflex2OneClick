@@ -1,41 +1,42 @@
 //! Install only verified components. The manifest tracks files created by this application.
 use crate::game::{self, GameStatus, ADDON, HELPER, LATEWARP, MANIFEST, MFG, RESHADE_PROXY};
 use crate::net::{self, sha256_file, Progress};
-use crate::releases::{Backend, Release};
+use crate::releases::{Backend, Release, MFG_SHA};
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
+
+mod recovery;
+pub(crate) use recovery::{pending, recover};
 
 const NVIDIA_URL: &str =
     "https://github.com/skuza-oss/vodka-runtimes/releases/download/latewarp-310.7/nvngx_latewarp.dll";
 const RESHADE_URL: &str = "https://reshade.me/downloads/ReShade_Setup_6.8.0_Addon.exe";
 const SETUP_SHA: &str = "afe4c8f13048306307983b8b3d41d5bf00a86820440b0e57dea10950e1176445";
+const LATEWARP_SHA: &str = "4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2";
+const ADDON_SHA: &str = "022d7122d6952c41d7e1ea4cc1dd07680daa752fd9d69e34d9d5408f54919bc1";
+pub(crate) const WRITING_FILES: u8 = 88;
+
 const COMPONENTS: [(&str, &str); 5] = [
-    (
-        LATEWARP,
-        "4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2",
-    ),
+    (LATEWARP, LATEWARP_SHA),
     (
         HELPER,
         "04aa974975d4f8fc626f61fc891f29ed3ec872191de8acf71f38eed45df1caef",
     ),
-    (
-        ADDON,
-        "022d7122d6952c41d7e1ea4cc1dd07680daa752fd9d69e34d9d5408f54919bc1",
-    ),
-    (
-        MFG,
-        "2495b4079892217435fad32ca70e9d86ece1fb158e8d396e30cbafe8994177dd",
-    ),
+    (ADDON, ADDON_SHA),
+    (MFG, MFG_SHA),
     (
         RESHADE_PROXY,
         "0cee63f9c9f13f3ac909c5b4903f4dbb4b719a7ab3b4f13b0deaf83c814b94f7",
     ),
 ];
+
+fn is_addon_file(name: &str) -> bool {
+    matches!(name, ADDON | HELPER | MFG)
+}
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Manifest {
@@ -65,7 +66,39 @@ pub fn backend(st: &GameStatus) -> Backend {
     st.manifest.backend(st.addon, st.mfg)
 }
 
+#[cfg(frameview_sdk)]
+pub fn installed_version(dir: &Path, b: Backend) -> Option<String> {
+    let (name, other) = match b {
+        Backend::Warp => (ADDON, MFG),
+        Backend::Mfg => (MFG, ADDON),
+    };
+    if dir.join(other).is_file() {
+        return None;
+    }
+    let hash = sha256_file(&dir.join(name)).ok()?;
+    if let Ok(m) = read_manifest(dir) {
+        // Warp release digests cover the ZIP. Compare the installed DLL to the manifest.
+        if let Some(r) = m.release.filter(|r| r.backend == b && r.validate().is_ok()) {
+            if m.hashes.get(name) == Some(&hash) {
+                return Some(r.tag);
+            }
+        }
+    }
+    COMPONENTS
+        .iter()
+        .any(|&(n, h)| n == name && h == hash)
+        .then(|| b.pinned().tag)
+}
+
 impl Manifest {
+    pub(crate) fn tracks_mod(&self) -> bool {
+        self.owns(ADDON)
+            || self.owns(HELPER)
+            || self.owns(MFG)
+            || self.owns(LATEWARP)
+            || self.release.is_some()
+    }
+
     pub fn backend(&self, addon: bool, mfg: bool) -> Backend {
         if mfg {
             Backend::Mfg
@@ -118,30 +151,35 @@ impl Manifest {
     }
 }
 
+#[cfg(test)]
 fn save_manifest(dir: &Path, m: &Manifest) -> Result<()> {
-    let path = dir.join(MANIFEST);
-    if m.owned.is_empty() {
-        if path.try_exists()? {
-            fs::remove_file(path)?;
-        }
-    } else {
-        let mut file = NamedTempFile::new_in(dir)?;
-        serde_json::to_writer_pretty(&mut file, m)?;
-        file.flush()?;
-        file.persist(path)?;
-    }
+    fs::write(dir.join(MANIFEST), serde_json::to_vec_pretty(m)?)?;
     Ok(())
 }
 
 pub(crate) fn lock() -> Result<fs::File> {
-    let dir = net::cache_dir();
-    fs::create_dir_all(&dir)?;
+    acquire_lock(
+        &net::cache_dir().join("install.lock"),
+        "Another installation is running",
+    )
+}
+
+pub(crate) fn gui_lock() -> Result<fs::File> {
+    acquire_lock(
+        &crate::data_dir().join("gui.lock"),
+        "Reflex2OneClick is already running. Приложение уже запущено.",
+    )
+}
+
+fn acquire_lock(path: &Path, busy: &str) -> Result<fs::File> {
+    let dir = path.parent().context("Missing lock directory")?;
+    fs::create_dir_all(dir)?;
     let f = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(dir.join("install.lock"))?;
-    f.try_lock().context("Another installation is running")?;
+        .open(path)?;
+    f.try_lock().with_context(|| busy.to_owned())?;
     Ok(f)
 }
 
@@ -154,12 +192,28 @@ fn verify(path: &Path, sha: &str) -> Result<()> {
     Ok(())
 }
 
-fn fetch(url: &str, sha: &str, dest: &Path, label: &str, progress: Progress) -> Result<()> {
+fn fetch(
+    url: &str,
+    sha: &str,
+    dest: &Path,
+    label: &str,
+    ru: bool,
+    progress: Progress,
+) -> Result<()> {
     let cache = net::cache_path(url).context("Invalid component URL")?;
-    if cache.exists() && verify(&cache, sha).is_err() {
-        fs::remove_file(&cache)?;
+    if cache.is_file() && verify(&cache, sha).is_ok() {
+        fs::copy(&cache, dest).with_context(|| format!("Cannot copy cached {label}"))?;
+        verify(dest, sha)?;
+        progress(
+            100,
+            &format!(
+                "{label} ({})",
+                crate::gui::language(ru)("cached", "из кеша")
+            ),
+        );
+        return Ok(());
     }
-    if url == RESHADE_URL && !cache.exists() {
+    if url == RESHADE_URL {
         // Reuse a verified add-on setup already cached by DLSS5oneclick.
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             let existing = PathBuf::from(local)
@@ -171,8 +225,9 @@ fn fetch(url: &str, sha: &str, dest: &Path, label: &str, progress: Progress) -> 
             }
         }
     }
-    net::download(&net::client()?, url, dest, label, progress)?;
-    verify(dest, sha)
+    net::download(&net::client()?, url, dest, label, sha, progress).with_context(|| {
+        format!("No verified cached copy of {label}. Check the connection and retry.")
+    })
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -200,30 +255,33 @@ fn prepare(
     settings: &Settings,
     progress: Progress,
 ) -> Result<()> {
+    let checking = crate::gui::language(settings.russian)("Checking", "Проверка");
     if missing.contains(&LATEWARP) {
-        progress(5, "Checking NVIDIA Latewarp 310.7");
+        progress(5, &format!("{checking} NVIDIA Latewarp 310.7"));
         let p = work.join(LATEWARP);
         if let Some(runtime) = &settings.runtime {
             fs::copy(runtime, &p).with_context(|| format!("Cannot read {}", runtime.display()))?;
-            verify(&p, COMPONENTS[0].1)?;
+            verify(&p, LATEWARP_SHA)?;
         } else {
             fetch(
                 NVIDIA_URL,
-                COMPONENTS[0].1,
+                LATEWARP_SHA,
                 &p,
                 "NVIDIA Latewarp",
+                settings.russian,
                 &|n, s| progress(5 + n / 5, s),
             )?;
         }
     }
     if missing.contains(&ADDON) || missing.contains(&HELPER) {
-        progress(26, &format!("Checking Reflex2Warp {}", release.tag));
+        progress(26, &format!("{checking} Reflex2Warp {}", release.tag));
         let archive = work.join("warp.zip");
         fetch(
             &release.url(),
             &release.sha,
             &archive,
             "Reflex2Warp",
+            settings.russian,
             &|n, s| progress(26 + n / 4, s),
         )?;
         let mut zip = zip::ZipArchive::new(fs::File::open(archive)?)?;
@@ -232,28 +290,34 @@ fn prepare(
         }
     }
     if missing.contains(&MFG) {
-        progress(26, &format!("Checking MFG Unlock {}", release.tag));
+        progress(26, &format!("{checking} MFG Unlock {}", release.tag));
         fetch(
             &release.url(),
             &release.sha,
             &work.join(MFG),
             "MFG Unlock",
+            settings.russian,
             &|n, s| progress(26 + n / 4, s),
         )?;
     }
     if missing.contains(&RESHADE_PROXY) {
-        progress(52, "Checking ReShade 6.8.0 Add-on");
+        progress(52, &format!("{checking} ReShade 6.8.0 Add-on"));
         let setup = work.join("ReShade_Setup_6.8.0_Addon.exe");
-        fetch(RESHADE_URL, SETUP_SHA, &setup, "ReShade", &|n, s| {
-            progress(52 + n / 3, s)
-        })?;
+        fetch(
+            RESHADE_URL,
+            SETUP_SHA,
+            &setup,
+            "ReShade",
+            settings.russian,
+            &|n, s| progress(52 + n / 3, s),
+        )?;
         let mut zip = zip::ZipArchive::new(fs::File::open(setup)?)?;
         net::extract_member(&mut zip, "ReShade64.dll", &work.join(RESHADE_PROXY))?;
     }
     for (name, sha) in COMPONENTS {
         if missing.contains(&name) {
             let path = work.join(name);
-            if matches!(name, ADDON | HELPER | MFG) {
+            if is_addon_file(name) {
                 ensure!(game::exe_bitness(&path)? == 64, "Expected 64-bit {name}");
                 // For newer Warp releases we know the ZIP digest but lack hashes for its contents.
                 if release == &release.backend.pinned() {
@@ -304,6 +368,7 @@ pub fn install(st: &GameStatus, settings: &Settings, progress: Progress) -> Resu
         fresh.dlss == st.dlss,
         "DLSS location changed. Reopen Setup."
     );
+    let manifest_hash = recovery::digest(&dir.join(MANIFEST))?;
     let mut m = read_manifest(dir)?;
     if !m.owned.is_empty() && m.dlss_dir != dlss {
         bail!("Remove the previous installation before switching DLSS folders.");
@@ -328,7 +393,7 @@ pub fn install(st: &GameStatus, settings: &Settings, progress: Progress) -> Resu
         "The selected release cannot replace this installation."
     );
     let runtime_dir = if chosen == Backend::Mfg { dir } else { dlss };
-    let mut old = Vec::new();
+    let mut plan = recovery::Plan::default();
     let mut missing = Vec::new();
     // An older installation may pair disabled Warp files with a manually installed MFG Unlock.
     // Preserve that exact layout by moving the verified manual file aside during the switch.
@@ -338,10 +403,10 @@ pub fn install(st: &GameStatus, settings: &Settings, progress: Progress) -> Resu
         && !fresh.addon
         && fresh.mfg
         && !m.owns(MFG)
-        && verify(&dir.join("reflex2warp.addon64.off"), COMPONENTS[2].1).is_ok();
+        && verify(&dir.join("reflex2warp.addon64.off"), ADDON_SHA).is_ok();
     let parked = dir.join("renodx-mfgunlock.addon64.off");
     if trial {
-        verify(&dir.join(MFG), &Backend::Mfg.pinned().sha)?;
+        verify(&dir.join(MFG), MFG_SHA)?;
         ensure!(
             !parked.try_exists()?,
             "Cannot park MFG Unlock: {} already exists",
@@ -356,7 +421,7 @@ pub fn install(st: &GameStatus, settings: &Settings, progress: Progress) -> Resu
         };
         let file = component_path(dir, m.runtime_dir(dir), name);
         let target = component_path(dir, runtime_dir, name);
-        let replace = matches!(name, ADDON | HELPER | MFG) && installed != release;
+        let replace = is_addon_file(name) && installed != release;
         if trial && name == MFG {
             if needed {
                 missing.push(MFG);
@@ -372,7 +437,7 @@ pub fn install(st: &GameStatus, settings: &Settings, progress: Progress) -> Resu
                     format!("{name} changed outside Reflex2OneClick. Check it before switching.")
                 })?;
                 if !needed || replace || file != target {
-                    old.push(file.clone());
+                    plan.remove(file.clone(), m.expected(name, sha));
                 } else {
                     continue;
                 }
@@ -382,17 +447,17 @@ pub fn install(st: &GameStatus, settings: &Settings, progress: Progress) -> Resu
         }
         if !needed {
             ensure!(
-                name == HELPER || !file.try_exists()? || old.contains(&file),
+                name == HELPER || !file.try_exists()? || plan.removes(&file),
                 "External {name} is active. Disable it before switching."
             );
             continue;
         }
-        if target.try_exists()? && !old.contains(&target) {
+        if target.try_exists()? && !plan.removes(&target) {
             if name == RESHADE_PROXY && fresh.reshade {
                 continue;
             }
             ensure!(
-                !matches!(name, ADDON | HELPER | MFG) || release == chosen.pinned(),
+                !is_addon_file(name) || release == chosen.pinned(),
                 "Cannot update external {name}."
             );
             verify(&target, sha).with_context(|| {
@@ -418,97 +483,67 @@ pub fn install(st: &GameStatus, settings: &Settings, progress: Progress) -> Resu
         m.previous = m.release.take();
     }
     m.release = Some(release.clone());
-    progress(88, "Installing verified files");
-    let mut created = Vec::new();
-    let mut backups = Vec::new();
-    let mut parked_trial = false;
-    let result = (|| -> Result<()> {
-        if trial {
-            fs::rename(dir.join(MFG), &parked)?;
-            parked_trial = true;
+    let l = crate::gui::language(settings.russian);
+    progress(
+        WRITING_FILES,
+        l("Installing verified files", "Установка проверенных файлов"),
+    );
+    if trial {
+        let hash = Backend::Mfg.pinned().sha;
+        fs::copy(dir.join(MFG), work.path().join(parked.file_name().unwrap()))?;
+        plan.remove(dir.join(MFG), &hash);
+        plan.put(parked, hash);
+    }
+    for name in missing {
+        let target = component_path(dir, runtime_dir, name);
+        let hash = sha256_file(&work.path().join(name))?;
+        if is_addon_file(name) {
+            m.hashes.insert(name.into(), hash.clone());
         }
-        for file in old {
-            let backup = NamedTempFile::new_in(file.parent().unwrap())?.into_temp_path();
-            fs::rename(&file, &backup)
-                .with_context(|| format!("Close the game before switching {}", file.display()))?;
-            backups.push((file, backup));
-        }
-        for name in missing {
-            let target = component_path(dir, runtime_dir, name);
-            let mut temp = NamedTempFile::new_in(target.parent().unwrap())?;
-            std::io::copy(&mut fs::File::open(work.path().join(name))?, &mut temp)?;
-            temp.flush()?;
-            if matches!(name, ADDON | HELPER | MFG) {
-                m.hashes.insert(name.into(), sha256_file(temp.path())?);
-            }
-            temp.persist_noclobber(&target)
-                .with_context(|| format!("Cannot install {}", target.display()))?;
-            created.push(target);
-            m.owned.push(name.to_owned());
-        }
-        if chosen == Backend::Mfg {
-            let ini = dir.join("MFGAdaUnlock.ini");
-            if !ini.try_exists()? {
-                let mut file = NamedTempFile::new_in(dir)?;
-                write!(file, "[FrameWarp]\r\nEnabled=1\r\nKeepHud=1\r\n")?;
-                file.persist_noclobber(&ini)?;
-                created.push(ini);
-            }
-        } else {
-            let ini = dir.join("Reflex2Warp.ini");
-            let has_legacy_settings =
-                fs::read_to_string(dir.join("ReShade.ini")).is_ok_and(|ini| {
-                    ini.lines()
+        plan.put(target, hash);
+        m.owned.push(name.to_owned());
+    }
+    let ini = dir.join(chosen.ini());
+    if !ini.try_exists()? {
+        let defaults = match chosen {
+            Backend::Mfg => Some("[FrameWarp]\r\nEnabled=1\r\nKeepHud=1\r\n".to_owned()),
+            Backend::Warp if !fresh.addon && (settings.in_game || settings.latency > 0) => {
+                let legacy = fs::read_to_string(dir.join("ReShade.ini")).is_ok_and(|text| {
+                    text.lines()
                         .any(|line| line.trim().eq_ignore_ascii_case("[Reflex2Warp]"))
                 });
-            if !ini.exists()
-                && !has_legacy_settings
-                && !fresh.addon
-                && (settings.in_game || settings.latency > 0)
-            {
-                let mut file = NamedTempFile::new_in(dir)?;
-                write!(
-                    file,
-                    "[Reflex2Warp]\r\nPresentMode={}\r\nLatencyReduction={:.2}\r\n",
-                    u8::from(!settings.in_game),
-                    settings.latency.min(100) as f32 / 100.0
-                )?;
-                file.persist_noclobber(&ini)?;
-                created.push(ini);
+                (!legacy).then(|| {
+                    format!(
+                        "[Reflex2Warp]\r\nPresentMode={}\r\nLatencyReduction={:.2}\r\n",
+                        u8::from(!settings.in_game),
+                        settings.latency.min(100) as f32 / 100.0
+                    )
+                })
             }
+            _ => None,
+        };
+        if let Some(text) = defaults {
+            let path = work.path().join(chosen.ini());
+            fs::write(&path, text)?;
+            plan.put(ini, sha256_file(&path)?);
         }
-        save_manifest(dir, &m)
-    })();
-    if let Err(e) = result {
-        let mut failed = Vec::new();
-        for p in created.iter().rev() {
-            if fs::remove_file(p).is_err() {
-                failed.push(p.display().to_string());
-            }
-        }
-        if parked_trial && fs::rename(&parked, dir.join(MFG)).is_err() {
-            failed.push(parked.display().to_string());
-        }
-        for (file, backup) in backups.into_iter().rev() {
-            if fs::rename(&backup, &file).is_err() {
-                failed.push(backup.keep()?.display().to_string());
-            }
-        }
-        if !failed.is_empty() {
-            bail!("{e:#}. Rollback failed for {}", failed.join(", "));
-        }
-        return Err(e);
     }
-    progress(100, "Installed");
+    plan.commit(&fresh, work.path(), &m, manifest_hash)?;
+    progress(100, l("Installed", "Установлено"));
     Ok(format!(
-        "{} {} verified. {} DLSS folder: {}",
+        "{} {} {}. {} {}: {}",
         chosen.label(),
         release.tag,
+        l("verified", "проверен"),
         if chosen == Backend::Mfg {
-            "Check Latency → Frame Warp in MFG Unlock. Existing settings are preserved."
+            l(
+                "Check Latency → Frame Warp in MFG Unlock. Existing settings are preserved.",
+                "Проверь Latency → Frame Warp в MFG Unlock. Настройки сохранены.",
+            )
         } else {
-            "F8 toggles Frame Warp."
+            l("F8 toggles Frame Warp.", "F8 переключает Frame Warp.")
         },
+        l("DLSS folder", "Папка DLSS"),
         dlss.display()
     ))
 }
@@ -527,7 +562,7 @@ pub fn manual_files(st: &GameStatus) -> Result<Vec<&'static str>> {
     let m = read_manifest(st.game_dir())?;
     let mut names = Vec::new();
     for (name, sha) in COMPONENTS {
-        if !matches!(name, ADDON | HELPER | MFG)
+        if !is_addon_file(name)
             || m.owns(name)
             || (name == HELPER && !st.game_dir().join(ADDON).is_file())
         {
@@ -551,7 +586,14 @@ pub fn manual_files(st: &GameStatus) -> Result<Vec<&'static str>> {
 pub fn uninstall(st: &GameStatus, all: bool, approved: &[&str]) -> Result<String> {
     let _lock = lock()?;
     check_closed(&st.exe)?;
+    let fresh = game::inspect(&st.exe)?;
+    let st = &fresh;
     let dir = st.game_dir();
+    ensure!(
+        !pending(dir),
+        "Recover the interrupted operation in Setup first."
+    );
+    let manifest_hash = recovery::digest(&dir.join(MANIFEST))?;
     let mut m = read_manifest(dir)?;
     // Recheck any manual removal against the list shown before we acquired the lock.
     let external = manual_files(st)?;
@@ -569,9 +611,9 @@ pub fn uninstall(st: &GameStatus, all: bool, approved: &[&str]) -> Result<String
     ensure!(manual || external.is_empty() || !m.owns(LATEWARP),
         "External Frame Warp add-on uses the runtime. Disable it or switch to the managed add-on first.");
     let keep_proxy = !all || shared_reshade(dir, &m)?;
-    let mut files = Vec::new();
+    let mut plan = recovery::Plan::default();
     for (name, sha) in COMPONENTS {
-        if !m.owned.iter().any(|n| n == name) || (name == RESHADE_PROXY && keep_proxy) {
+        if !m.owns(name) || (name == RESHADE_PROXY && keep_proxy) {
             continue;
         }
         if name == LATEWARP && m.runtime_dir(dir) != dir {
@@ -583,16 +625,14 @@ pub fn uninstall(st: &GameStatus, all: bool, approved: &[&str]) -> Result<String
         let file = component_path(dir, m.runtime_dir(dir), name);
         if file.try_exists()? {
             ensure!(!file.is_symlink(), "Unexpected link at {}", file.display());
-            verify(
-                &file,
-                if external.contains(&name) {
-                    sha
-                } else {
-                    m.expected(name, sha)
-                },
-            )
-            .with_context(|| format!("{name} was changed externally. Removal stopped."))?;
-            files.push(file);
+            let expected = if external.contains(&name) {
+                sha
+            } else {
+                m.expected(name, sha)
+            };
+            verify(&file, expected)
+                .with_context(|| format!("{name} was changed externally. Removal stopped."))?;
+            plan.remove(file, expected);
         }
     }
     m.owned.retain(|n| n == RESHADE_PROXY && keep_proxy);
@@ -600,8 +640,8 @@ pub fn uninstall(st: &GameStatus, all: bool, approved: &[&str]) -> Result<String
     m.release = None;
     m.previous = None;
     m.rollback = None;
+    let backup = crate::data_dir().join("manual-backups");
     if manual {
-        let backup = net::cache_dir().parent().unwrap().join("manual-backups");
         fs::create_dir_all(&backup)?;
         for name in &external {
             let source = dir.join(name);
@@ -615,37 +655,12 @@ pub fn uninstall(st: &GameStatus, all: bool, approved: &[&str]) -> Result<String
             verify(&target, &hash)?;
         }
     }
-    // Keep originals in the same folder until all renames and the manifest commit succeed.
-    let mut backups = Vec::new();
-    let result = (|| -> Result<()> {
-        for file in files {
-            let backup = NamedTempFile::new_in(file.parent().unwrap())?.into_temp_path();
-            fs::rename(&file, &backup)
-                .with_context(|| format!("Close the game before removing {}", file.display()))?;
-            backups.push((file, backup));
-        }
-        save_manifest(dir, &m)
-    })();
-    if let Err(e) = result {
-        let mut failed = Vec::new();
-        for (file, backup) in backups.into_iter().rev() {
-            if fs::rename(&backup, &file).is_err() {
-                failed.push(backup.keep()?.display().to_string());
-            }
-        }
-        if !failed.is_empty() {
-            bail!("{e:#}. Restore backups from {}", failed.join(", "));
-        }
-        return Err(e);
-    }
+    let work = tempfile::tempdir()?;
+    plan.commit(st, work.path(), &m, manifest_hash)?;
     if manual {
         return Ok(format!(
             "Removed verified add-ons. Settings kept. Manual backups: {}",
-            net::cache_dir()
-                .parent()
-                .unwrap()
-                .join("manual-backups")
-                .display()
+            backup.display()
         ));
     }
     Ok(if m.owned.is_empty() {
@@ -679,12 +694,29 @@ pub fn diagnose(st: &GameStatus) -> String {
         lines.push(format!("DLSS folder: {}", path.display()));
     }
     let b = backend(st);
-    let manifest = read_manifest(dir).unwrap_or_default();
+    let manifest = read_manifest(dir).unwrap_or_else(|e| {
+        lines.push(format!("Manifest: {e:#}"));
+        Manifest::default()
+    });
     if let Some(r) = &manifest.release {
         lines.push(format!("Managed release: {} {}", r.backend.label(), r.tag));
     }
     if st.mfg {
-        lines.push("MFG Unlock: Latency → Frame Warp. Restart after enabling.".into());
+        lines.push("MFG Unlock: Latency → Frame Warp. Restart after changing the switch.".into());
+    }
+    if st.addon || st.mfg {
+        match crate::profile::Profile::read_settings(&st.exe, b) {
+            Ok(profile) => lines.push(format!(
+                "{}: Frame Warp setting {}",
+                b.ini(),
+                match profile.enabled_setting() {
+                    Some(true) => "on",
+                    Some(false) => "off",
+                    None => "not specified",
+                }
+            )),
+            Err(e) => lines.push(format!("Check {}: {e:#}", b.ini())),
+        }
     }
     for (name, sha) in COMPONENTS {
         if (b == Backend::Mfg && matches!(name, ADDON | HELPER) && !st.addon)
@@ -692,7 +724,7 @@ pub fn diagnose(st: &GameStatus) -> String {
         {
             continue;
         }
-        if name == LATEWARP && st.dlss.is_none() {
+        if name == LATEWARP && b == Backend::Warp && st.dlss.is_none() {
             continue;
         }
         let file = component_path(
@@ -713,7 +745,28 @@ pub fn diagnose(st: &GameStatus) -> String {
         };
         lines.push(format!("{name}: {status}"));
     }
-    if let Ok(log) = fs::read_to_string(dir.join("ReShade.log")) {
+    if let Ok(log) = crate::profile::log_tail(&dir.join("ReShade.log")) {
+        let report = crate::warp_log::parse(&log);
+        if let Some(recorded) = report.backend {
+            lines.push(format!(
+                "ReShade.log: {} activity recorded",
+                recorded.label()
+            ));
+            if recorded != b || !(st.addon || st.mfg) {
+                lines.push(
+                    "Log does not match the installed add-on. Launch the game and check again."
+                        .into(),
+                );
+            }
+            lines.push(report.generation_label(false));
+            lines.push(report.evidence(false));
+            if report.hud_warning {
+                lines
+                    .push("HUD separation issues recorded. Check the minimap during turns.".into());
+            }
+        } else {
+            lines.push("No supported add-on activity in the latest log entries.".into());
+        }
         let mut recent = log
             .lines()
             .rev()
@@ -728,6 +781,11 @@ pub fn diagnose(st: &GameStatus) -> String {
             .collect::<Vec<_>>();
         recent.reverse();
         lines.extend(recent.into_iter().map(String::from));
+    } else {
+        lines.push(
+            "ReShade.log missing or unreadable. Launch the game to collect runtime diagnostics."
+                .into(),
+        );
     }
     lines.join("\n")
 }
@@ -735,6 +793,28 @@ pub fn diagnose(st: &GameStatus) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(frameview_sdk)]
+    #[test]
+    fn installed_version_checks_the_actual_addon() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let path = dir.join(ADDON);
+        fs::write(&path, "mock addon").unwrap();
+        let mut m = Manifest {
+            owned: vec![ADDON.into()],
+            release: Some(Backend::Warp.pinned()),
+            ..Default::default()
+        };
+        m.hashes.insert(ADDON.into(), sha256_file(&path).unwrap());
+        save_manifest(dir, &m).unwrap();
+        assert_eq!(
+            installed_version(dir, Backend::Warp),
+            Some(Backend::Warp.pinned().tag)
+        );
+        fs::write(&path, "changed").unwrap();
+        assert_eq!(installed_version(dir, Backend::Warp), None);
+    }
 
     #[test]
     fn missing_mfg_addon_keeps_the_runtime_visible_for_repair() {
@@ -755,6 +835,20 @@ mod tests {
         let st = game::inspect(&exe).unwrap();
         assert_eq!(backend(&st), Backend::Mfg);
         assert!(st.latewarp && st.managed_mod() && !st.complete());
+        fs::remove_file(dir.join(LATEWARP)).unwrap();
+        let empty = game::inspect(&exe).unwrap();
+        assert!(empty.managed_mod() && !empty.complete());
+        assert_eq!(backend(&empty), Backend::Mfg);
+    }
+
+    #[test]
+    fn a_second_window_must_wait_for_the_first_to_release_its_lock() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("gui.lock");
+        let first = acquire_lock(&path, "busy").unwrap();
+        assert!(acquire_lock(&path, "busy").is_err());
+        drop(first);
+        assert!(acquire_lock(&path, "busy").is_ok());
     }
 
     #[test]

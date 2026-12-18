@@ -1,7 +1,116 @@
 //! Read the last session from ReShade. The two add-ons expose different counters.
-use crate::profile::{self, Generation};
+#[cfg(frameview_sdk)]
+use crate::profile;
+use crate::profile::Generation;
 use crate::releases::Backend;
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+#[cfg(frameview_sdk)]
+use std::{
+    io::{Read, Seek, SeekFrom},
+    path::Path,
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WarpState {
+    #[default]
+    Unknown,
+    Configured(bool),
+    Confirmed(bool),
+    Changed,
+    Conflict,
+}
+
+#[cfg(frameview_sdk)]
+pub struct CaptureStart {
+    backend: Backend,
+    setting: Option<bool>,
+    log_size: Option<u64>,
+    last_toggle: Option<bool>,
+}
+
+#[cfg(frameview_sdk)]
+impl CaptureStart {
+    pub fn new(dir: &Path, backend: Backend) -> Self {
+        let path = dir.join("ReShade.log");
+        let log_size = path.metadata().ok().map(|m| m.len());
+        let last_toggle = profile::log_tail(&path).ok().and_then(|s| {
+            let r = parse(&s);
+            (r.backend == Some(backend)).then_some(r.enabled).flatten()
+        });
+        Self {
+            backend,
+            setting: profile::warp_setting(dir, backend),
+            log_size,
+            last_toggle,
+        }
+    }
+
+    pub fn finish(self, dir: &Path) -> WarpState {
+        let setting = profile::warp_setting(dir, self.backend);
+        if self.setting != setting {
+            return WarpState::Changed;
+        }
+        let fallback = setting.map_or(WarpState::Unknown, WarpState::Configured);
+        let Some(offset) = self.log_size else {
+            return fallback;
+        };
+        let Ok(mut file) = std::fs::File::open(dir.join("ReShade.log")) else {
+            return fallback;
+        };
+        // Only new lines can establish activity during this measurement.
+        let Some(size) = file
+            .metadata()
+            .ok()
+            .and_then(|m| m.len().checked_sub(offset))
+        else {
+            return WarpState::Unknown;
+        };
+        if size > 512 * 1024 || file.seek(SeekFrom::Start(offset)).is_err() {
+            return WarpState::Unknown;
+        }
+        let mut bytes = vec![0; size as usize];
+        if file.read_exact(&mut bytes).is_err() {
+            return fallback;
+        }
+        let log = String::from_utf8_lossy(&bytes);
+        if log.contains("Initializing crosire's ReShade") {
+            return WarpState::Unknown;
+        }
+        if log.contains("Reflex2Warp: Frame Warp on") || log.contains("Reflex2Warp: Frame Warp off")
+        {
+            return WarpState::Changed;
+        }
+        let report = parse(&log);
+        if report.backend.is_some_and(|b| b != self.backend) {
+            return WarpState::Conflict;
+        }
+        // Protection counters can still include frames from before F8.
+        if self.backend == Backend::Warp && report.backend == Some(self.backend) {
+            if let Some(last) = self.last_toggle {
+                return if setting.is_some_and(|ini| ini != last) {
+                    WarpState::Conflict
+                } else {
+                    WarpState::Confirmed(last)
+                };
+            }
+        }
+        let active = report
+            .intervals
+            .iter()
+            .any(|i| i.warped.is_some_and(|n| n > 0))
+            || report.protected
+            || log.contains("Frame Warp (Latewarp) created");
+        if active {
+            return if setting == Some(false) {
+                WarpState::Conflict
+            } else {
+                WarpState::Confirmed(true)
+            };
+        }
+        fallback
+    }
+}
 
 #[derive(Default, Debug)]
 pub struct Interval {
@@ -22,7 +131,48 @@ pub struct Report {
     pub fg: Generation,
     pub enabled: Option<bool>,
     pub hud_warning: bool,
+    pub camera: bool,
+    pub protected: bool,
+    pub hud_detected: bool,
+    pub calibrated: bool,
     pub intervals: VecDeque<Interval>,
+}
+
+impl Report {
+    pub fn generation_label(&self, ru: bool) -> String {
+        let l = crate::gui::language(ru);
+        match self.fg {
+            Generation::Unknown => l("FG unknown", "Нет данных о FG").into(),
+            Generation::Stopped => l("FG stopped", "Генерация остановлена").into(),
+            Generation::Seen(Some(n)) => format!("FG ×{n}"),
+            Generation::Seen(None) => l("FG detected", "Обнаружена генерация").into(),
+        }
+    }
+
+    pub fn evidence(&self, ru: bool) -> String {
+        let l = crate::gui::language(ru);
+        let mut items = Vec::new();
+        if self.camera {
+            items.push(l("camera", "камера"));
+        }
+        if self.calibrated {
+            items.push(l("mouse calibration", "калибровка мыши"));
+        }
+        if self.hud_detected {
+            items.push(l("HUD masks", "маски интерфейса"));
+        }
+        if self.protected {
+            items.push(l("character protection", "защита персонажа"));
+        }
+        if items.is_empty() {
+            return l(
+                "No camera or protection details in the log.",
+                "В логе нет сведений о камере и защите изображения.",
+            )
+            .into();
+        }
+        format!("{} · {}", l("Logged", "В логе"), items.join(" · "))
+    }
 }
 
 fn counter(text: &str, name: &str) -> Option<u32> {
@@ -89,14 +239,15 @@ pub fn parse(log: &str) -> Report {
         fg: Generation::Unknown,
         enabled: None,
         hud_warning: false,
+        camera: false,
+        protected: false,
+        hud_detected: false,
+        calibrated: false,
         intervals: VecDeque::new(),
     };
     let mut previous: Option<f64> = None;
-    let mut start = 0;
-    let mut offset = 0;
-    for line in log.split_inclusive('\n') {
-        let line_start = offset;
-        offset += line.len();
+    let mut presented = None;
+    for line in log.lines() {
         let backend = if line.contains("Reflex2Warp: ") {
             Backend::Warp
         } else if line.contains("[MFG Unlock]") {
@@ -105,10 +256,15 @@ pub fn parse(log: &str) -> Report {
             continue;
         };
         if report.backend != Some(backend) {
-            start = line_start;
+            presented = None;
+            report.fg = Generation::Unknown;
             report.intervals.clear();
             report.enabled = None;
             report.hud_warning = false;
+            report.camera = false;
+            report.protected = false;
+            report.hud_detected = false;
+            report.calibrated = false;
             previous = None;
             report.backend = Some(backend);
         }
@@ -118,15 +274,57 @@ pub fn parse(log: &str) -> Report {
         if line.contains("Reflex2Warp: Frame Warp on") {
             report.enabled = Some(true);
         }
-        if line.contains("the HUD cannot be found") {
+        report.camera |= line.contains("position valid (") && line.contains("forward valid (")
+            || line.contains("capture: presented frame") && line.contains("camera: frame ")
+            || line.contains("the game's camera positions are used now")
+            || counter(line, "camera check ").is_some_and(|n| n > 0);
+        report.calibrated |= line.contains("sensitivity measured from the game's camera")
+            || line.contains("Frame Warp: the game shows the mouse");
+        report.protected |= line
+            .split_once(" with character protection")
+            .and_then(|(head, _)| head.split_whitespace().next_back()?.parse::<u32>().ok())
+            .is_some_and(|n| n > 0);
+        report.hud_detected |= counter(line, "HUD found ").is_some_and(|n| n > 0)
+            || counter(line, "HUD masks: native ").is_some_and(|n| n > 0)
+            || line.contains("HUD masks:") && counter(line, "difference ").is_some_and(|n| n > 0);
+        if line.contains("the HUD cannot be found")
+            || counter(line, "not warped for want of the HUD ").is_some_and(|n| n > 0)
+        {
             report.hud_warning = true;
         }
-        if line.contains("interpolation evaluations ") {
-            previous = None;
+        if backend == Backend::Warp {
+            if line.contains("frame generation: interpolation evaluations stopped") {
+                previous = None;
+                report.fg = Generation::Stopped;
+            } else if line.contains("frame generation: interpolation evaluations active") {
+                previous = None;
+                report.fg = Generation::Seen(None);
+            } else if line.contains("frame generation: groups") {
+                if let Some(n @ 2..=6) = counter(line, "matched ") {
+                    report.fg = Generation::Seen(Some(n));
+                }
+            }
+        } else if line.contains("frame(s) actually presented") {
+            presented = counter(line, "slDLSSGGetState reports ");
         }
         let Some(mut item) = interval(line, backend) else {
             continue;
         };
+        if backend == Backend::Mfg && item.generated > 0 {
+            let base = item.total - item.generated;
+            if base > 0 {
+                let ratio = item.total as f64 / base as f64;
+                // Keep the last complete group when a menu interrupts frame generation.
+                if base >= 10
+                    && (ratio - ratio.round()).abs() < 0.03
+                    && (2.0..=6.0).contains(&ratio.round())
+                {
+                    report.fg = Generation::Seen(Some(ratio.round() as u32));
+                } else if report.fg == Generation::Unknown {
+                    report.fg = Generation::Seen(None);
+                }
+            }
+        }
         let now = seconds(line);
         if let (Some(t), Some(last)) = (now, previous) {
             let dt = (t - last + 86400.0_f64).rem_euclid(86400.);
@@ -142,13 +340,78 @@ pub fn parse(log: &str) -> Report {
         }
         report.intervals.push_back(item);
     }
-    report.fg = profile::generation_log(&log[start..]);
+    if report.fg == Generation::Unknown {
+        if let Some(n @ 2..=6) = presented {
+            report.fg = Generation::Seen(Some(n));
+        }
+    }
     report
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(frameview_sdk)]
+    #[test]
+    fn live_run_distinguishes_toggle_changes_from_an_ini_setting() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let log = dir.join("ReShade.log");
+        let ini = dir.join(Backend::Warp.ini());
+        std::fs::write(&ini, "[Reflex2Warp]\nEnabled=0").unwrap();
+        std::fs::write(&log, "Reflex2Warp: Frame Warp off\n").unwrap();
+        let start = || CaptureStart::new(dir, Backend::Warp);
+        assert_eq!(start().finish(dir), WarpState::Configured(false));
+        let s = start();
+        std::fs::write(&log,"Reflex2Warp: Frame Warp off\nReflex2Warp: frame generation: interpolation evaluations active\n").unwrap();
+        assert_eq!(s.finish(dir), WarpState::Confirmed(false));
+        let s = start();
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+        writeln!(f, "Reflex2Warp: FG pictures: 776 with character protection").unwrap();
+        assert_eq!(s.finish(dir), WarpState::Confirmed(false));
+        let s = start();
+        writeln!(f, "Reflex2Warp: Frame Warp on\nReflex2Warp: Frame Warp off").unwrap();
+        assert_eq!(s.finish(dir), WarpState::Changed);
+        let s = start();
+        std::fs::write(&ini, "[Reflex2Warp]\nEnabled=1").unwrap();
+        assert_eq!(s.finish(dir), WarpState::Changed);
+        let s = start();
+        std::fs::write(&log, "new").unwrap();
+        assert_eq!(s.finish(dir), WarpState::Unknown);
+    }
+
+    #[cfg(frameview_sdk)]
+    #[test]
+    fn mfg_needs_fresh_evidence_and_reports_conflict() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let log = dir.join("ReShade.log");
+        let row = "[MFG Unlock] Frame Warp: 756 presents (378 generated), warped 345, still 411\n";
+        std::fs::write(&log, row).unwrap();
+        for (enabled, expected) in [(0, WarpState::Conflict), (1, WarpState::Confirmed(true))] {
+            std::fs::write(
+                dir.join(Backend::Mfg.ini()),
+                format!("[FrameWarp]\nEnabled={enabled}"),
+            )
+            .unwrap();
+            let start = || CaptureStart::new(dir, Backend::Mfg);
+            assert_eq!(start().finish(dir), WarpState::Configured(enabled == 1));
+            let s = start();
+            std::fs::write(&log, row.repeat(enabled + 2)).unwrap();
+            assert_eq!(s.finish(dir), expected);
+        }
+    }
+
+    #[test]
+    fn diagnostics_only_report_observed_features() {
+        let r=parse("Reflex2Warp: FG pictures: 711 with character protection\nReflex2Warp: capture: presented frame 3; camera: frame 3\nReflex2Warp: frame generation: HUD masks: native 0, difference 25\nReflex2Warp: sensitivity measured from the game's camera");
+        assert!(r.camera && r.calibrated && r.protected && r.hud_detected);
+        let r=parse("[MFG Unlock] mfgunlock: slDLSSGGetState reports 2 frame(s) actually presented since its previous call.");
+        assert_eq!(r.fg, Generation::Seen(Some(2)));
+        assert!(!r.camera && !r.protected && !r.hud_detected);
+    }
     #[test]
     fn warp_is_separate_from_fg_and_does_not_invent_corrections() {
         let line="Reflex2Warp: frame generation: groups 1/2 = 0/373, matched 2x; generated 373, original 373, without HUD separation 4";

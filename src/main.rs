@@ -60,7 +60,7 @@ fn cli(args: Vec<String>) -> Result<()> {
         return Ok(());
     }
     if args == ["--help"] {
-        println!("reflex2oneclick <game.exe or folder> [--check | --diagnose | --install | --remove | --remove-all] [--dlss-dir=PATH] [--runtime=DLL] [--backend=warp|mfg] [--latest | --rollback] [--include-manual] [--api=dx12]\nreflex2oneclick --list-games\nreflex2oneclick --check-updates");
+        println!("reflex2oneclick <game.exe or folder> [--check | --diagnose | --install | --remove | --remove-all | --recover] [--dlss-dir=PATH] [--runtime=DLL] [--backend=warp|mfg] [--latest | --rollback] [--include-manual] [--api=dx12]\nreflex2oneclick --list-games\nreflex2oneclick --check-updates");
         return Ok(());
     }
     if args == ["--check-updates"] {
@@ -83,7 +83,7 @@ fn cli(args: Vec<String>) -> Result<()> {
     let mut settings = installer::Settings::default();
     for a in &args {
         match a.as_str() {
-            "--check" | "--diagnose" | "--install" | "--remove" | "--remove-all" => {
+            "--check" | "--diagnose" | "--install" | "--remove" | "--remove-all" | "--recover" => {
                 if mode.replace(a.as_str()).is_some() {
                     bail!("Choose one action.");
                 }
@@ -135,6 +135,7 @@ fn cli(args: Vec<String>) -> Result<()> {
         Vec::new()
     };
     let message = match mode {
+        Some("--recover") => installer::recover(&st)?,
         Some("--remove") => installer::uninstall(&st, false, &approved)?,
         Some("--remove-all") => installer::uninstall(&st, true, &approved)?,
         Some("--install") => installer::install(&st, &settings, &progress)?,
@@ -144,12 +145,15 @@ fn cli(args: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-fn error_log_path() -> std::path::PathBuf {
+pub(crate) fn data_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
-        .map(std::path::PathBuf::from)
+        .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
         .join("reflex2oneclick")
-        .join("gui-error.txt")
+}
+
+fn error_log_path() -> PathBuf {
+    data_dir().join("gui-error.txt")
 }
 
 fn write_error_log(msg: &str) -> std::path::PathBuf {

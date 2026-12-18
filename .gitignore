@@ -2,6 +2,7 @@
 nexus/*.zip
 /target-verify
 /target-alt
+/dist/
 
 # Root release / local build junk
 /dlss5oneclick.exe
@@ -9,6 +10,13 @@ nexus/*.zip
 /*.pdb
 /*.ilk
 /*.dll
+/*.zip
+/*.bak
+/*.csv
+/Reflex2OneClick.txt
+/gui-error.txt
+/.env
+/.env.*
 
 # Local diagnostic dumps
 gothic_check*.txt

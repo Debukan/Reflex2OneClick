@@ -1,8 +1,27 @@
 # Reflex2OneClick
 
-Windows installer for NVIDIA Reflex 2 Frame Warp through Reflex2Warp or MFG Unlock. This independent fork keeps the game library, interface and detection code from [DLSS5oneclick](https://github.com/faisalkindi/DLSS5oneclick). The original MIT copyright notice is in [LICENSE](LICENSE).
+**0.7.0 Beta** · Windows x64 · English / Русский
+
+Install, switch and remove **Reflex2Warp** or **MFG Unlock** for offline DirectX 12 games on Windows x64. Compare FPS and reported PC latency with FrameView. Frame Warp is experimental and can distort the HUD. Results vary by game.
+
+[Руководство на русском](docs/ru.md) · [Install](#install) · [Statistics](#statistics) · [Recovery](#interrupted-operations) · [Build from source](#build-and-cli) · [Changelog](CHANGELOG.md)
+
+**Getting the beta.** Check [Releases](https://github.com/Debukan/Reflex2OneClick/releases) for a Windows ZIP marked **Pre-release**. Until a binary is posted, [build from source](#build-and-cli). The manual updater offers stable releases only.
+
+| Choose | When to try it |
+| --- | --- |
+| **Reflex2Warp** | Start here for Frame Warp with the F8 toggle, mouse calibration and HUD controls. |
+| **MFG Unlock** | Try this for frame generation controls. Check the HUD during camera movement and restart after changing Frame Warp. |
+
+You can switch add-ons without losing their individual settings. See [components and removal](#components-and-removal) before modifying a game with existing mods.
+
+![Statistics with two illustrative FrameView runs](docs/statistics-ru.png)
+
+The screenshots show the application with sample data. The numbers illustrate the controls and do not predict performance.
 
 ## Install
+
+Extract the Windows ZIP into a writable folder. It includes the app, guides and third-party notices. GitHub's **Source code** archives require a local build.
 
 Choose **Settings → Language → Русский** for the Russian interface. Technical diagnostics, upstream log lines and some system errors stay in English.
 
@@ -26,20 +45,29 @@ Select a game in **Setup**, select the installed add-on, then open **Mod setting
 
 ## Statistics
 
-Select the game in **Games** or **Setup**, start it and open **Statistics**. Measurements stay on this PC. Use the same scene, camera motion, DLSS mode and frame cap for each comparison. Give each run a distinct label such as `FG ×2 / Warp off`. A blank live label defaults to the detected add-on name. This identifies the installed mod without confirming the in-game toggle.
+Select the game in **Games** or **Setup**, start it and open **Statistics**. Measurements stay on this PC. Use the same scene, camera motion, DLSS mode and frame cap for each comparison. Add an optional label for the scene. The installed add-on is shown separately.
+
+The **Frame Warp** column uses the add-on settings and log. **On** and **Off** use evidence from the game log. **INI** means the setting alone was available. MFG Unlock can require a restart. **Changed** flags a switch during capture and **Conflict** flags inconsistent evidence. Repeat those runs without changing settings. Older measurements and CSV imports retain their original labels and show a dash for unknown state.
 
 - **Measure · 30 samples** uses the local NVIDIA FrameView SDK. Switch back to the game. Sampling checks the foreground process against the selected executable's full path. The app collects up to 30 FPS readings at roughly one-second intervals, with up to 60 polling attempts. A short run may contain fewer samples. Latency is averaged over valid PC latency readings for the same process and swap chain. No game files are modified. A missing SDK, inactive game or unsupported metric may leave PC latency unavailable.
 - **Import CSV** reads the latest matching application in `FrameView_Summary.csv` or a per-frame `FrameView_*_Log.csv`. The latter averages positive `MsPCLatency` values and estimates FPS from `MsBetweenPresents`, skipping dropped frames. Use a summary for multiple process IDs or swap chains. When a report contains only application names, check that the correct game produced the CSV. FrameView CSV files do not identify the mod. Use a label.
-- The table shows the last eight entries for this game, with up to 64 stored across the library. The difference is the newest PC latency minus the previous one. Compare measurements from the same source. A negative change means the reported PC latency fell. PC latency excludes the peripheral and monitor. Third-party camera correction may not be reflected in the result. See the [NVIDIA FrameView guidance for Frame Warp](https://www.nvidia.com/en-us/geforce/news/reflex-2-the-finals-pc-latency-optimization-guide/).
+- **Export CSV** saves all retained runs for the selected executable, newest first. Even runs outside the eight visible rows are included. English exports use commas and decimal points. Russian exports use semicolons and decimal commas. The report contains the executable name, label and source. Review these before sharing. The export is a comparison report and uses a different format from FrameView imports.
+- New live runs record local start time and the add-on version when the file hash matches a known build or the installation record. Imported summaries retain a supplied timestamp. Unknown timestamps, versions and latency measurements are blank in the export. Missing historical data is never reconstructed from today's installation.
+- Damaged entries are skipped individually. When saving recovered history, the original payload is retained under `measurements_recovery` in the same local settings file. If the entire measurement payload is invalid JSON, individual entries cannot be recovered automatically.
+- Completed measurements are saved immediately, including while minimized. The table shows the last eight entries for this game, with up to 64 stored across the library. Select **A** as the baseline and **B** as the comparison. Differences are B minus A and percentages use A as the baseline. The newest run defaults to B. The charts plot new live measurements in sample order. Hover to see values. Gaps indicate missing latency samples.
+- Compare measurements from the same source. A negative change means the reported PC latency fell. PC latency excludes the peripheral and monitor. Third-party camera correction may not be reflected in the result. See the [NVIDIA FrameView guidance for Frame Warp](https://www.nvidia.com/en-us/geforce/news/reflex-2-the-finals-pc-latency-optimization-guide/).
+- **Diagnose** checks the selected add-on configuration and lists evidence of camera input, mouse calibration, HUD masks and character protection found in the log. Some add-ons omit these details. Missing evidence alone cannot establish that a feature failed.
 - **Refresh log** reads the last 512 KiB of the game's `ReShade.log`. The log may be from an earlier launch or a different mod. Look for the add-on name and timestamps. The last 30 intervals show generated and total frame counts, with approximate FPS for adjacent records 8–12 seconds apart. Missing values are displayed as dashes. Camera lead is separate from measured PC latency. HUD warnings come from log entries and settings. Inspect the minimap or subtitles during turns to confirm an artifact.
 
 ## Updates
 
 ### Reflex2OneClick
 
+![Settings and manual update check](docs/settings-en.png)
+
 Select **Settings → Check for updates** to check the latest public release of `Debukan/Reflex2OneClick`. The app checks its own version only when you press the button. **Update and restart** downloads the new EXE, checks its SHA-256 against the GitHub release digest, saves settings and restarts the app. A writable application folder is required. The old EXE stays beside the app as `Reflex2OneClick-<version>-<id>.bak`. If Windows cannot launch the new EXE, the updater attempts to restore the previous file. To revert manually, close the app and rename the backup to the original EXE name after moving the newer file aside.
 
-Maintainers should publish a stable release tagged `vMAJOR.MINOR.PATCH` matching Cargo.toml, with a Windows x64 asset named `reflex2oneclick.exe`. The updater trusts this GitHub repository and requires a SHA-256 digest. It does not check a separate publisher signature.
+The updater trusts this GitHub repository and requires a SHA-256 digest. It does not check a separate publisher signature. A beta can upgrade to the stable release with the same version number. Until the first stable release, the app may report that no release is available.
 
 ### Game add-ons
 
@@ -53,7 +81,7 @@ After an in-place update made by this version, **Roll back to** reinstalls the r
 
 ## Components and removal
 
-See [installer.rs](src/installer.rs) and [releases.rs](src/releases.rs) for reference versions and verification.
+The [source repository](https://github.com/Debukan/Reflex2OneClick) lists reference versions and verification checks in `src/installer.rs` and `src/releases.rs`.
 
 - [Reflex2Warp 0.7.3](https://github.com/JeanueOW/reflex2warp/releases/tag/v0.7.3) supplies `reflex2warp.addon64` and `reflex2warp_input.exe` beside the game executable.
 - [MFG Unlock 1.13.0](https://github.com/mavismmg/MFGAdaUnlock-RenoDx/releases/tag/1.13.0) supplies `renodx-mfgunlock.addon64`. Only one Frame Warp add-on is active at a time.
@@ -63,6 +91,22 @@ See [installer.rs](src/installer.rs) and [releases.rs](src/releases.rs) for refe
 **Remove** uses `.reflex2oneclick.json` to remove managed Frame Warp files. **Remove incl. ReShade** can also remove a managed proxy if no other add-ons or shader folder require it. User settings survive both actions. Changed files stop removal for review.
 
 For manual installations, review the listed files and select **Include these manual files**. Only recognized reference builds of the active add-on and its matching helper can be removed this way. Copies are kept under `%LOCALAPPDATA%\reflex2oneclick\manual-backups`. Unmanaged runtime DLLs, external ReShade, settings and disabled .off files are preserved. Unknown builds require manual review.
+
+## Interrupted operations
+
+From 0.6.3, the installer saves a journal and verified copies in `%LOCALAPPDATA%\reflex2oneclick\recovery` before modifying the game. Keep this folder until recovery finishes. Ordinary write errors trigger rollback. After an unexpected exit, close the game, select the same executable and use **Setup → Restore previous files** or `reflex2oneclick.exe <game.exe> --recover`. Then retry the original action. Diagnostics and scanning never run recovery.
+
+Recovery checks the target locations, current file contents and required backups before writing. A conflict stops recovery and keeps the journal for a retry. The journal only covers changes made by this installer. Restoring settings and rolling back a completed version update are separate actions.
+
+Only one GUI instance of 0.6.3 or later can use the same local application data at once. Close older versions before starting the new one.
+
+## Local data and network access
+
+Settings, notes and measurements stay in the local application profile. Downloaded components, cached posters, API hints, manual backups and recovery journals use `%LOCALAPPDATA%\reflex2oneclick`. Keep backups and recovery journals until the related operations are complete.
+
+The app contacts GitHub for add-on versions on startup. Library artwork and graphics API lookups may send Steam app IDs to Steam and PCGamingWiki. Component downloads use the sources listed above. Review local paths, account names and notes before sharing logs, screenshots or CSV reports.
+
+Set `REFLEX2ONECLICK_NO_PCGW=1` before launch to disable PCGamingWiki lookups and cached API hints. The legacy `DLSS5ONECLICK_NO_PCGW` variable still works. This does not disable component or poster downloads.
 
 ## Build and CLI
 
@@ -79,4 +123,22 @@ cargo build --release --locked
 .\target\release\reflex2oneclick.exe --help
 ```
 
-With a game path alone, the CLI runs diagnostics. Specify `--install`, `--remove` or `--remove-all` to change the game folder. Use `--install --backend=warp` or `--install --backend=mfg` to switch. Use `--check-updates` without a game path to query GitHub. Add `--latest` to an install command to request the latest stable release explicitly. Optional arguments include `--dlss-dir=PATH`, `--runtime=DLL` and `--api=dx12` for games where the renderer could not be detected.
+With a game path alone, the CLI runs diagnostics. Specify `--install`, `--remove` or `--remove-all` to change the game folder. Use `--install --backend=warp` or `--install --backend=mfg` to switch. Use `--check-updates` without a game path to check **both add-ons** on GitHub. Add `--latest` to an install command to request the latest stable release explicitly. Optional arguments include `--dlss-dir=PATH`, `--runtime=DLL` and `--api=dx12` for games where the renderer could not be detected.
+
+For a local release build, remap paths before compiling dependencies. Run this in a fresh PowerShell session with the project and Cargo cache under the user profile. The MSVC flag trims file names in native dependencies. Check the resulting executable for local paths before packaging.
+
+```powershell
+$homeDir = $env:USERPROFILE
+$targetDir = (cargo metadata --locked --format-version 1 --no-deps | ConvertFrom-Json).target_directory
+$env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$homeDir=build", "--remap-path-prefix=$($homeDir.Replace('\','/'))=build", "--remap-path-prefix=$targetDir=target") -join [char]31
+$env:CFLAGS_x86_64_pc_windows_msvc = "/d1trimfile:$homeDir\"
+cargo build --locked --release --target x86_64-pc-windows-msvc
+```
+
+CI runs checks with read-only repository permissions. Tags and manual runs also build the EXE. Publication is a separate manual step. See [the maintainer checklist](docs/releasing.md) for local packaging and verification.
+
+## Credits and license
+
+This independent fork keeps the library, interface and detection code from [DLSS5oneclick](https://github.com/faisalkindi/DLSS5oneclick) by Faisal Bahashwan. The support link in the app goes to the original author. The original [MIT license](LICENSE) is preserved.
+
+Thanks to the authors of [Reflex2Warp](https://github.com/JeanueOW/reflex2warp), [MFG Unlock](https://github.com/mavismmg/MFGAdaUnlock-RenoDx) and [ReShade](https://reshade.me/). See [third-party components](THIRD_PARTY.md) for notices and separate terms.

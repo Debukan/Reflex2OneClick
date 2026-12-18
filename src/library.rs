@@ -606,11 +606,7 @@ pub fn scan() -> Vec<Game> {
 
 /// Paths the user pointed at, one per line. Written next to the poster cache.
 pub fn added_list_file() -> PathBuf {
-    poster_cache_dir()
-        .parent()
-        .map(|p| p.to_path_buf())
-        .unwrap_or_else(std::env::temp_dir)
-        .join("added-games.txt")
+    crate::data_dir().join("added-games.txt")
 }
 
 pub fn added_paths() -> Vec<PathBuf> {
@@ -714,11 +710,7 @@ pub fn sort_and_dedupe(v: &mut Vec<Game>) {
 
 /// Where downloaded posters live.
 pub fn poster_cache_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("reflex2oneclick")
-        .join("posters")
+    crate::data_dir().join("posters")
 }
 
 pub const STEAM_CDN: &str = "https://cdn.cloudflare.steamstatic.com/steam/apps/";
@@ -791,7 +783,7 @@ pub fn compat_layer(_exe: &Path) -> Option<String> {
     None
 }
 
-mod reg {
+pub(crate) mod reg {
     use windows_sys::Win32::System::Registry::{
         RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER,
         HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ,

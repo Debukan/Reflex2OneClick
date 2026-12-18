@@ -6,7 +6,7 @@ use eframe::egui::{self, RichText};
 
 pub fn editor(ctx: &egui::Context, p: &mut Profile, settings: &mut Settings) -> bool {
     let ru = settings.russian;
-    let l = |en: &'static str, ru_text: &'static str| if ru { ru_text } else { en };
+    let l = crate::gui::language(ru);
 
     let mut close = false;
     let modal = egui::Modal::new("game-profile".into()).show(ctx, |ui| {
@@ -89,7 +89,7 @@ pub fn editor(ctx: &egui::Context, p: &mut Profile, settings: &mut Settings) -> 
 
 fn controls(ui: &mut egui::Ui, p: &mut Profile, settings: &mut Settings, name: &str) {
     let ru = settings.russian;
-    let l = |en: &'static str, ru_text: &'static str| if ru { ru_text } else { en };
+    let l = crate::gui::language(ru);
     let warp = p.backend == Backend::Warp;
     ui.horizontal_wrapped(|ui| {
         let fg = match p.fg {

@@ -4,6 +4,8 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
+pub(crate) const MFG_SHA: &str = "2495b4079892217435fad32ca70e9d86ece1fb158e8d396e30cbafe8994177dd";
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Backend {
     #[default]
@@ -32,10 +34,7 @@ impl Backend {
                 "v0.7.3",
                 "5241b9e47bc5e1729edd1e655901f2d13bbd10487cefaeb79702be29d15f89ad",
             ),
-            Self::Mfg => (
-                "1.13.0",
-                "2495b4079892217435fad32ca70e9d86ece1fb158e8d396e30cbafe8994177dd",
-            ),
+            Self::Mfg => ("1.13.0", MFG_SHA),
         };
         Release {
             backend: self,

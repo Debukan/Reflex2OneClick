@@ -4,12 +4,28 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::mpsc::Sender;
 
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Source {
+    #[default]
+    Legacy,
+    Sdk(u64),
+    Csv,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Reading {
     pub fps: Option<f64>,
     pub pcl: Option<f64>,
     pub samples: u64,
     pub source: String,
+    #[serde(default)]
+    pub origin: Source,
+    #[serde(default)]
+    pub timestamp: String,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub series: Vec<(f64, Option<f64>)>,
 }
 
 fn positive(v: f64) -> Option<f64> {
@@ -37,7 +53,7 @@ impl Mean {
 pub enum Event {
     #[cfg(frameview_sdk)]
     Tick(u32, u64),
-    Done(Result<Reading, String>),
+    Done(Result<Reading, String>, crate::warp_log::WarpState),
 }
 
 #[cfg(frameview_sdk)]
@@ -49,11 +65,15 @@ pub fn capture(exe: &Path, tx: &Sender<Event>) -> Result<Reading> {
         seconds: u32,
         fps: Mean,
         pcl: Mean,
+        series: Vec<(f64, Option<f64>)>,
     }
     extern "C" fn tick(ctx: *mut c_void, fps: f64, pcl: f64) -> i32 {
         // The bridge calls back synchronously on the worker thread and never stores ctx.
         let run = unsafe { &mut *ctx.cast::<Capture<'_>>() };
         run.seconds += 1;
+        if let Some(value) = positive(fps) {
+            run.series.push((value, positive(pcl)));
+        }
         run.fps.push(fps);
         run.pcl.push(pcl);
         i32::from(
@@ -80,7 +100,10 @@ pub fn capture(exe: &Path, tx: &Sender<Event>) -> Result<Reading> {
         seconds: 0,
         fps: Mean::default(),
         pcl: Mean::default(),
+        series: Vec::with_capacity(30),
     };
+    let mut time = windows_sys::Win32::Foundation::SYSTEMTIME::default();
+    unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut time) };
     let code = unsafe { r2oc_capture(path.as_ptr(), (&mut run as *mut Capture<'_>).cast(), tick) };
     ensure!(code == 0, "FrameView SDK ({code:#x})");
     ensure!(
@@ -93,6 +116,13 @@ pub fn capture(exe: &Path, tx: &Sender<Event>) -> Result<Reading> {
         pcl: run.pcl.value(),
         samples: run.pcl.count,
         source: format!("FrameView SDK · {} / 30", run.fps.count),
+        origin: Source::Sdk(run.fps.count),
+        timestamp: format!(
+            "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+            time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond
+        ),
+        version: None,
+        series: run.series,
     })
 }
 
@@ -174,7 +204,10 @@ pub fn import(path: &Path, exe: &Path) -> Result<Reading> {
                 fps: number(fps),
                 pcl: number(avg),
                 samples: 0,
-                source: format!("{} {}", source, get(time)).trim().to_owned(),
+                source: source.to_string(),
+                origin: Source::Csv,
+                timestamp: get(time).to_owned(),
+                ..Default::default()
             });
         } else if get(dropped) != "1" {
             let key = stream.get_or_insert_with(|| (get(pid).to_owned(), get(chain).to_owned()));
@@ -209,6 +242,8 @@ pub fn import(path: &Path, exe: &Path) -> Result<Reading> {
         pcl: samples.value(),
         samples: samples.count,
         source: source.into_owned(),
+        origin: Source::Csv,
+        ..Default::default()
     })
 }
 

@@ -14,7 +14,7 @@ use eframe::egui::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{channel, sync_channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 use std::thread;
 
@@ -87,6 +87,8 @@ pub struct App {
     meta_one_rx: Option<Receiver<(usize, GameMeta)>>,
     page: Page,
     games: Vec<Game>,
+    game_order: Vec<usize>,
+    order_newest: bool,
     scanning: bool,
     scan_rx: Option<Receiver<Vec<Game>>>,
     /// Per game: decoded poster texture, or `None` once decoding failed.
@@ -201,7 +203,7 @@ fn meta_from_status(st: &GameStatus) -> GameMeta {
 /// "Installed by this tool") show the moment the window opens instead of after
 /// a full re-inspection of the library.
 fn meta_cache_path() -> PathBuf {
-    library::poster_cache_dir().with_file_name("library-cache.json")
+    crate::data_dir().join("library-cache.json")
 }
 
 fn cache_key(dir: &Path) -> String {
@@ -229,6 +231,8 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, restart_tx: Sender<Pending>) -> Self {
         t::install(&cc.egui_ctx);
         logo::set_taskbar_icon(cc);
+        #[cfg(windows)]
+        setup_window_drag(cc);
         let (tx, release_rx) = channel();
         for b in [Backend::Warp, Backend::Mfg] {
             let tx = tx.clone();
@@ -277,6 +281,8 @@ impl App {
             game_logs: HashMap::new(),
             page: Page::Games,
             games: Vec::new(),
+            game_order: Vec::new(),
+            order_newest: false,
             scanning: false,
             scan_rx: None,
             posters: HashMap::new(),
@@ -302,10 +308,6 @@ impl App {
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false),
         }
-    }
-
-    fn exe(&self) -> Option<PathBuf> {
-        self.resolved_exe.clone()
     }
 
     fn input_path(&self) -> PathBuf {
@@ -387,19 +389,25 @@ impl App {
         let (tx, rx) = channel();
         self.running = true;
         self.rx = Some(rx);
-        self.progress = 0;
-        self.progress_msg = "Checking files…".into();
+        self.progress = if remove.is_some() || st.recovery_pending {
+            installer::WRITING_FILES
+        } else {
+            0
+        };
+        self.progress_msg =
+            language(settings.russian)("Checking files…", "Проверка файлов…").into();
         self.log.clear();
         self.log_expanded = true;
         thread::spawn(move || {
             let progress = |p: u8, s: &str| {
                 let _ = tx.send(Msg::Progress(p, s.into()));
-                if matches!(p, 5 | 26 | 52 | 88 | 100) {
+                if matches!(p, 5 | 26 | 52 | installer::WRITING_FILES | 100) {
                     let _ = tx.send(Msg::Log(LogLine::Step(format!("{p}% {s}"))));
                 }
             };
             let result = match remove {
                 Some(all) => installer::uninstall(&st, all, &manual),
+                None if st.recovery_pending => installer::recover(&st),
                 None => installer::install(&st, &settings, &progress),
             };
             let _ = tx.send(Msg::Finished(result.map_err(|e| format!("{e:#}"))));
@@ -425,7 +433,11 @@ impl App {
             {
                 self.log
                     .push(match std::fs::write(&p, installer::diagnose(st)) {
-                        Ok(()) => LogLine::Ok(format!("Saved {}", p.display())),
+                        Ok(()) => LogLine::Ok(format!(
+                            "{} {}",
+                            language(self.settings.russian)("Saved", "Сохранено в"),
+                            p.display()
+                        )),
                         Err(e) => LogLine::Fail(e.to_string()),
                     });
                 self.log_expanded = true;
@@ -438,6 +450,9 @@ impl App {
         self.scan_rx = Some(rx);
         self.scanning = true;
         self.games.clear();
+        self.poster_rx = None;
+        self.meta_rx = None;
+        self.meta_one_rx = None;
         self.posters.clear();
         self.meta.clear();
         let ctx = ctx.clone();
@@ -448,8 +463,11 @@ impl App {
     }
 
     fn start_game_details(&mut self, ctx: &egui::Context) {
+        self.game_order.clear();
+        self.meta_one_rx = None;
         let games = self.games.clone();
-        let (ptx, prx) = channel();
+        // Bound decoded images even when the window is minimized.
+        let (ptx, prx) = sync_channel(2 * POSTERS_PER_FRAME);
         let (mtx, mrx) = channel();
         self.poster_rx = Some(prx);
         self.meta_rx = Some(mrx);
@@ -515,8 +533,10 @@ impl App {
                             small.as_raw(),
                         )
                     });
-                let _ = ptx.send((i, img));
-                if i % 4 == 3 {
+                if ptx.send((i, img)).is_err() {
+                    return;
+                }
+                if (i + 1) % POSTERS_PER_FRAME == 0 {
                     ctx3.request_repaint();
                 }
             }
@@ -533,16 +553,19 @@ impl App {
                 self.start_game_details(ctx);
             }
         }
-        if let Some(rx) = &self.poster_rx {
-            let mut got = Vec::new();
-            while let Ok(m) = rx.try_recv() {
-                got.push(m);
-            }
-            for (i, img) in got {
+        if let Some(rx) = self
+            .poster_rx
+            .as_ref()
+            .filter(|_| ctx.current_pass_index() == 0)
+        {
+            for (n, (i, img)) in rx.try_iter().take(POSTERS_PER_FRAME).enumerate() {
                 let tex = img.map(|im| {
                     ctx.load_texture(format!("poster{i}"), im, egui::TextureOptions::LINEAR)
                 });
                 self.posters.insert(i, tex);
+                if n + 1 == POSTERS_PER_FRAME {
+                    ctx.request_repaint();
+                }
             }
         }
         if let Some(rx) = &self.meta_rx {
@@ -651,9 +674,22 @@ impl App {
         }
     }
     fn pump(&mut self) {
+        let l = language(self.settings.russian);
         let Some(rx) = &self.rx else { return };
         let mut finished = None;
-        while let Ok(m) = rx.try_recv() {
+        loop {
+            let m = match rx.try_recv() {
+                Ok(m) => m,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    if finished.is_none() {
+                        finished = Some(Err(
+                            l("Installer stopped unexpectedly. Review Setup before retrying.", "Установщик неожиданно завершил работу. Перед повтором проверь вкладку «Установка».").into(),
+                        ));
+                    }
+                    break;
+                }
+            };
             match m {
                 Msg::Progress(p, s) => {
                     self.progress = p;
@@ -677,11 +713,11 @@ impl App {
             match r {
                 Ok(msg) => {
                     self.progress = 100;
-                    self.progress_msg = "Done.".into();
+                    self.progress_msg = l("Done.", "Готово.").into();
                     self.log.push(LogLine::Plain(msg));
                 }
                 Err(e) => {
-                    self.progress_msg = "Failed.".into();
+                    self.progress_msg = l("Failed.", "Ошибка.").into();
                     self.log.push(LogLine::Fail(e.clone()));
                     self.last_error = Some(e);
                 }
@@ -719,32 +755,48 @@ struct Tile {
     optional: bool,
 }
 
-const TILES: [Tile; 4] = [
-    Tile {
-        title: "ReShade",
-        detail: "dxgi.dll · Full add-on support",
-        ok: |s| s.reshade,
-        optional: false,
-    },
-    Tile {
-        title: "Reflex2Warp",
-        detail: "reflex2warp.addon64",
-        ok: |s| s.addon,
-        optional: false,
-    },
-    Tile {
-        title: "Input helper",
-        detail: "reflex2warp_input.exe",
-        ok: |s| s.helper,
-        optional: false,
-    },
-    Tile {
-        title: "NVIDIA Frame Warp",
-        detail: "nvngx_latewarp.dll",
-        ok: |s| s.latewarp,
-        optional: false,
-    },
-];
+fn component_tiles(active: Backend, ru: bool) -> [Tile; 4] {
+    let l = language(ru);
+    let mfg = active == Backend::Mfg;
+    [
+        Tile {
+            title: "ReShade",
+            detail: l(
+                "dxgi.dll · Full add-on support",
+                "dxgi.dll · Поддержка аддонов",
+            ),
+            ok: |s| s.reshade,
+            optional: false,
+        },
+        Tile {
+            title: active.label(),
+            detail: if mfg { game::MFG } else { game::ADDON },
+            ok: if mfg { |s| s.mfg } else { |s| s.addon },
+            optional: false,
+        },
+        if mfg {
+            Tile {
+                title: l("Frame Warp settings", "Настройки Frame Warp"),
+                detail: active.ini(),
+                ok: |s| s.mfg_ini,
+                optional: true,
+            }
+        } else {
+            Tile {
+                title: l("Input helper", "Ввод мыши"),
+                detail: game::HELPER,
+                ok: |s| s.helper,
+                optional: false,
+            }
+        },
+        Tile {
+            title: "NVIDIA Frame Warp",
+            detail: game::LATEWARP,
+            ok: |s| s.latewarp,
+            optional: false,
+        },
+    ]
+}
 
 fn truncate_to_fit(text: &str, max_w: f32, measure: impl Fn(&str) -> f32) -> String {
     if measure(text) <= max_w {
@@ -776,9 +828,7 @@ fn chip(ui: &mut egui::Ui, text: &str, color: Color32, outlined: bool) {
 
 fn tile(ui: &mut egui::Ui, rect: egui::Rect, tl: &Tile, st: Option<&GameStatus>, ru: bool) {
     let l = language(ru);
-    // A status row, not a control: no border, no fill, a check / ring / dash
-    // glyph and two lines of text. The hover shows nothing clickable.
-    let ok = st.map(tl.ok).unwrap_or(false);
+    let ok = st.is_some_and(tl.ok);
     let dashed = tl.optional && !ok;
     let inner = rect.shrink2(Vec2::new(6.0, 4.0));
     ui.scope_builder(
@@ -798,13 +848,9 @@ fn tile(ui: &mut egui::Ui, rect: egui::Rect, tl: &Tile, st: Option<&GameStatus>,
                     t::TEXT_OFF
                 };
                 ui.label(
-                    RichText::new(if tl.title == "Input helper" {
-                        l("Input helper", "Ввод мыши")
-                    } else {
-                        tl.title
-                    })
-                    .font(t::plex_medium(12.5))
-                    .color(title_color),
+                    RichText::new(tl.title)
+                        .font(t::plex_medium(12.5))
+                        .color(title_color),
                 );
                 ui.label(
                     RichText::new(tl.detail)
@@ -855,8 +901,40 @@ fn paint_status_glyph(ui: &mut egui::Ui, ok: bool, optional: bool) {
 const CARD_W: f32 = 150.0;
 const CARD_GAP: f32 = 14.0;
 const CAPTION_H: f32 = 40.0;
+const POSTERS_PER_FRAME: usize = 4;
 
 impl App {
+    fn game_sections(&mut self) -> HashMap<Option<Store>, Vec<usize>> {
+        let newest = self.settings.sort_newest;
+        if self.game_order.len() != self.games.len() || self.order_newest != newest {
+            self.game_order = (0..self.games.len()).collect();
+            self.game_order.sort_by_cached_key(|&i| {
+                let game = &self.games[i];
+                (
+                    newest.then_some(std::cmp::Reverse(game.installed)),
+                    game.title.to_lowercase(),
+                )
+            });
+            self.order_newest = newest;
+        }
+
+        // Installation status can change independently of the library order.
+        let needle = self.search.trim().to_ascii_lowercase();
+        let mut sections = HashMap::<_, Vec<_>>::new();
+        for &i in &self.game_order {
+            let game = &self.games[i];
+            if !needle.is_empty() && !game.title.to_ascii_lowercase().contains(&needle) {
+                continue;
+            }
+            let installed = self.meta.get(&i).is_some_and(|m| m.installed);
+            sections
+                .entry((!installed).then_some(game.store))
+                .or_default()
+                .push(i);
+        }
+        sections
+    }
+
     fn games_page(&mut self, ui: &mut egui::Ui) {
         let l = language(self.settings.russian);
         if self.store_icons.is_empty() {
@@ -974,7 +1052,7 @@ impl App {
         ui.add_space(4.0);
 
         // ── grid, grouped by store ────────────────────────────────
-        let needle = self.search.trim().to_ascii_lowercase();
+        let groups = self.game_sections();
         let mut clicked: Option<(PathBuf, usize)> = None;
         let mut forgotten: Option<PathBuf> = None;
         let mut update = false;
@@ -1001,40 +1079,14 @@ impl App {
                     Some(Store::Ubisoft),
                 ];
                 for section in sections {
-                    let mut idx: Vec<usize> = self
-                        .games
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, g)| {
-                            let ours = self.meta.get(i).is_some_and(|m| m.installed);
-                            let in_section = match section {
-                                None => ours,
-                                Some(st) => g.store == st && !ours,
-                            };
-                            in_section
-                                && (needle.is_empty()
-                                    || g.title.to_ascii_lowercase().contains(&needle))
-                        })
-                        .map(|(i, _)| i)
-                        .collect();
-                    if idx.is_empty() {
+                    let Some(idx) = groups.get(&section) else {
                         continue;
-                    }
-                    if self.settings.sort_newest {
-                        idx.sort_by_cached_key(|&i| {
-                            (
-                                std::cmp::Reverse(self.games[i].installed),
-                                self.games[i].title.to_lowercase(),
-                            )
-                        });
-                    } else {
-                        idx.sort_by_cached_key(|&i| self.games[i].title.to_lowercase());
-                    }
+                    };
                     let ready = idx
                         .iter()
                         .filter(|i| self.meta.get(i).is_some_and(|m| m.ready))
                         .count();
-                    let stale_idx = repair_queue(&idx, &self.meta);
+                    let stale_idx = repair_queue(idx, &self.meta);
                     let stale = stale_idx.len();
                     let batch_busy = self.running || !self.update_queue.is_empty();
                     let queued = self.update_queue.len();
@@ -1090,6 +1142,9 @@ impl App {
                             Vec2::new(avail, poster_h + CAPTION_H),
                             egui::Sense::hover(),
                         );
+                        if !ui.is_rect_visible(row_rect) {
+                            continue;
+                        }
                         for (k, &i) in row.iter().enumerate() {
                             let x = row_rect.left() + k as f32 * (card_w + CARD_GAP);
                             let rect = egui::Rect::from_min_size(
@@ -1148,6 +1203,9 @@ impl App {
     fn game_card(&self, ui: &mut egui::Ui, rect: egui::Rect, i: usize) -> CardAction {
         let l = language(self.settings.russian);
         let g = &self.games[i];
+        let meta = self.meta.get(&i);
+        let installed = meta.is_some_and(|m| m.installed);
+        let stale = meta.is_some_and(|m| !m.stale.is_empty());
         let resp = ui.interact(rect, ui.id().with(("card", i)), egui::Sense::click());
         let hovered = resp.hovered();
         let p = ui.painter();
@@ -1209,7 +1267,7 @@ impl App {
         }
         let p = ui.painter();
         // DirectX chip, top right.
-        if let Some(m) = self.meta.get(&i) {
+        if let Some(m) = meta {
             let font = t::plex_semibold(9.5);
             let galley = p.layout_no_wrap(m.api.to_owned(), font.clone(), t::BG);
             let pad = Vec2::new(7.0, 3.0);
@@ -1222,7 +1280,7 @@ impl App {
             );
             p.rect_filled(chip, CornerRadius::same(6), t::ACCENT);
             p.galley(chip.min + pad, galley, t::BG);
-            if !m.stale.is_empty() && self.updating != Some(i) {
+            if stale && self.updating != Some(i) {
                 let galley = p.layout_no_wrap(l("REPAIR", "ВОССТАНОВИТЬ").to_owned(), font, t::BG);
                 let size = galley.size() + pad * 2.0;
                 let x = poster.left() + 8.0;
@@ -1247,10 +1305,7 @@ impl App {
             } else {
                 l("no DLSS", "нет DLSS")
             };
-            // A game nothing has been done to has no third state to report, and
-            // an em dash on its own read as a rendering fault rather than as
-            // "not installed" (#77).
-            let ready_label = if !m.stale.is_empty() {
+            let ready_label = if stale {
                 Some(l("repair", "не всё"))
             } else if m.ready {
                 Some(l("ready", "готово"))
@@ -1262,18 +1317,12 @@ impl App {
             for (on, label) in [
                 (m.has_dlss, Some(dlss_label)),
                 (m.addon || m.installed, Some("Warp")),
-                (m.ready && m.stale.is_empty(), ready_label),
+                (m.ready && !stale, ready_label),
             ] {
                 let Some(label) = label else { continue };
                 let cy = band.center().y;
-                // Three labels do not always fit the poster's width, and the
-                // last one ran out past the card's border rather than being
-                // dropped (#77). The dots are a summary; a summary that
-                // overflows is worse than a shorter one.
-                let w = p
-                    .layout_no_wrap(label.to_owned(), t::plex_medium(10.5), t::TEXT_SOFT)
-                    .size()
-                    .x;
+                let galley = p.layout_no_wrap(label.to_owned(), t::plex_medium(10.5), t::TEXT_SOFT);
+                let w = galley.size().x;
                 if x + 11.0 + w > band.right() - 6.0 {
                     break;
                 }
@@ -1282,16 +1331,14 @@ impl App {
                     3.0,
                     if on { t::ACCENT } else { t::TEXT_DIM },
                 );
-                let galley = p.layout_no_wrap(label.to_owned(), t::plex_medium(10.5), t::TEXT_SOFT);
                 p.galley(
                     egui::pos2(x + 11.0, cy - galley.size().y / 2.0),
-                    galley.clone(),
+                    galley,
                     t::TEXT_SOFT,
                 );
-                x += 11.0 + galley.size().x + 10.0;
+                x += 11.0 + w + 10.0;
             }
-            // Warning mark under the DirectX chip: the Install / Re-install button
-            // sits over the bottom of the poster, and the mark used to be under it.
+            // Keep the warning clear of the install button at the bottom.
             if m.installed && m.problem.is_some() {
                 let warn = p.layout_no_wrap("!".to_owned(), t::plex_semibold(10.0), t::BG);
                 let badge = egui::Rect::from_min_size(
@@ -1310,9 +1357,6 @@ impl App {
         );
         store_mark(ui, &self.store_icons, mark, g.store, t::TEXT_OFF);
         let title_x = mark.right() + 7.0;
-        // The title used to wrap to two lines and then have the second line
-        // sliced in half by the caption's clip rect, which reads as the text
-        // being cut off mid-word — because it is (#77). One line, ellipsis.
         let avail = cap.right() - title_x - 8.0;
         let measure = |t: &str| {
             p.layout_no_wrap(t.to_owned(), t::plex_medium(12.0), t::TEXT)
@@ -1337,8 +1381,7 @@ impl App {
             StrokeKind::Inside,
         );
         if hovered {
-            let m = self.meta.get(&i);
-            let stale = if m.is_some_and(|m| !m.stale.is_empty()) {
+            let repair_hint = if stale {
                 l(
                     "\n\nMissing components. Repair restores the installed version.",
                     "\n\nНе хватает файлов. Восстановление сохранит установленную версию.",
@@ -1347,10 +1390,10 @@ impl App {
                 ""
             };
             let mut caps = String::new();
-            if let Some(m) = m {
+            if let Some(m) = meta {
                 let mut bits = Vec::new();
                 if m.rt_likely {
-                    bits.push("RT-likely");
+                    bits.push(l("RT-likely", "Возможна трассировка лучей"));
                 }
                 if m.unreal_likely {
                     bits.push("Unreal");
@@ -1362,24 +1405,26 @@ impl App {
                     bits.push("RE Engine");
                 }
                 if !bits.is_empty() {
-                    caps = format!("\nCaps: {}", bits.join(", "));
+                    caps = format!("\n{}: {}", l("Features", "Особенности"), bits.join(", "));
                 }
                 if let Some(w) = &m.problem {
-                    caps.push_str(&format!("\nWarning: {w}"));
+                    caps.push_str(&format!("\n{}: {w}", l("Warning", "Внимание")));
                 }
             }
-            resp.clone()
-                .on_hover_text(format!("{}{}\n{}{stale}", g.title, caps, g.dir.display()));
+            resp.clone().on_hover_text(format!(
+                "{}{}\n{}{repair_hint}",
+                g.title,
+                caps,
+                g.dir.display()
+            ));
         }
-        // Being installed right now: dim the poster, say so, and show how far
-        // along it is, right where the user asked for it.
         if self.updating == Some(i) {
             let p = ui.painter();
             p.rect_filled(poster, r, Color32::from_black_alpha(190));
             let pct = self.progress.min(100);
             let title = p.layout_no_wrap(
                 if self.running {
-                    let action = if self.meta.get(&i).is_some_and(|m| m.installed) {
+                    let action = if installed {
                         l("Repairing…", "Восстановление…")
                     } else {
                         l("Installing…", "Установка…")
@@ -1429,9 +1474,7 @@ impl App {
         } else {
             CardAction::None
         };
-        let installed = self.meta.get(&i).is_some_and(|m| m.installed);
-        let stale = self.meta.get(&i).is_some_and(|m| !m.stale.is_empty());
-        let meta_ready = self.meta.get(&i).is_some_and(|m| m.problem.is_none());
+        let meta_ready = meta.is_some_and(|m| m.problem.is_none());
         let label = if !installed {
             l("Install", "Установить")
         } else if stale {
@@ -1501,13 +1544,17 @@ impl App {
     }
 
     fn poll_app_update(&mut self, ctx: &egui::Context) {
+        let l = language(self.settings.russian);
         let result = match &self.app_update {
             AppUpdate::Checking(rx) => rx.try_recv().map(|r| r.map(AppUpdate::Checked)),
             AppUpdate::Downloading(rx) => rx.try_recv().map(|r| {
                 r.and_then(|pending| {
-                    self.restart_tx
-                        .send(pending)
-                        .map_err(|_| anyhow::anyhow!("Cannot schedule restart"))?;
+                    self.restart_tx.send(pending).map_err(|_| {
+                        anyhow::anyhow!(l(
+                            "Cannot schedule restart",
+                            "Не удалось запланировать перезапуск"
+                        ))
+                    })?;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     Ok(AppUpdate::Restarting)
                 })
@@ -1517,7 +1564,9 @@ impl App {
         self.app_update = match result {
             Ok(Ok(next)) => next,
             Ok(Err(e)) => AppUpdate::Failed(format!("{e:#}")),
-            Err(TryRecvError::Disconnected) => AppUpdate::Failed("Update task stopped".into()),
+            Err(TryRecvError::Disconnected) => {
+                AppUpdate::Failed(l("Update task stopped", "Обновление прервано").into())
+            }
             Err(TryRecvError::Empty) => return,
         };
     }
@@ -1635,7 +1684,10 @@ impl App {
             ))
             .font(t::plex_semibold(13.0)),
         );
-        ui.label(l("Existing Reflex2Warp settings take priority. Change them in Home → Add-ons → Reflex2Warp.","Приоритет у настроек игры. Изменить их можно в разделе «Установка → Настройки мода»."));
+        ui.label(l(
+            "Existing Reflex2Warp settings take priority. Change them in Setup → Mod settings.",
+            "Приоритет у настроек игры. Изменить их можно в разделе «Установка → Настройки мода».",
+        ));
         ui.checkbox(
             &mut self.settings.in_game,
             l(
@@ -1696,22 +1748,23 @@ const STORE_ICON_PNG: [(Store, &[u8]); 6] = [
     ),
 ];
 
+fn load_icon(
+    ctx: &egui::Context,
+    name: impl Into<String>,
+    png: &[u8],
+) -> Option<egui::TextureHandle> {
+    let img = image::load_from_memory(png).ok()?.into_rgba8();
+    let (w, h) = img.dimensions();
+    let ci = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], img.as_raw());
+    Some(ctx.load_texture(name, ci, egui::TextureOptions::LINEAR))
+}
+
 fn load_store_icons(ctx: &egui::Context) -> HashMap<Store, egui::TextureHandle> {
     STORE_ICON_PNG
         .iter()
         .filter_map(|(store, png)| {
-            let img = image::load_from_memory(png).ok()?.to_rgba8();
-            let (w, h) = img.dimensions();
-            let ci =
-                egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], img.as_raw());
-            Some((
-                *store,
-                ctx.load_texture(
-                    format!("store-{}", store.label()),
-                    ci,
-                    egui::TextureOptions::LINEAR,
-                ),
-            ))
+            let icon = load_icon(ctx, format!("store-{}", store.label()), png)?;
+            Some((*store, icon))
         })
         .collect()
 }
@@ -1791,6 +1844,27 @@ impl App {
         let mut switching = false;
         if let Some(s) = st {
             self.setup_game_details(ui, s);
+            if s.recovery_pending {
+                ui.colored_label(t::WARN, l(
+                    "An operation was interrupted. Close the game and restore the previous files before retrying.",
+                    "Операция прервалась. Закрой игру и восстанови прежние файлы перед повторной попыткой.",
+                ));
+                if ui
+                    .add_enabled(
+                        !self.running,
+                        egui::Button::new(l(
+                            "Restore previous files",
+                            "Восстановить прежние файлы",
+                        )),
+                    )
+                    .clicked()
+                {
+                    self.start(None);
+                }
+                self.setup_progress(ui, false);
+                self.setup_log(ui);
+                return;
+            }
             update = self.setup_backend(ui, s, &mut selected);
             switching = (s.addon || s.mfg) && active != selected;
             self.setup_profile(ui, s, selected, switching);
@@ -1855,7 +1929,6 @@ impl App {
                             }
                         });
                     });
-                let start_dir = self.exe().and_then(|p| p.parent().map(|d| d.to_path_buf()));
                 if ui
                     .add_sized(
                         [96.0, 40.0],
@@ -1865,7 +1938,7 @@ impl App {
                 {
                     let mut dlg = rfd::FileDialog::new()
                         .set_title(l("Pick the game's install folder", "Выбери папку игры"));
-                    if let Some(d) = &start_dir {
+                    if let Some(d) = self.resolved_exe.as_deref().and_then(Path::parent) {
                         dlg = dlg.set_directory(d);
                     }
                     if let Some(p) = dlg.pick_folder() {
@@ -1879,7 +1952,7 @@ impl App {
                 {
                     let mut dlg = rfd::FileDialog::new()
                         .add_filter(l("Executables", "Программы"), &["exe", "bin"]);
-                    if let Some(d) = &start_dir {
+                    if let Some(d) = self.resolved_exe.as_deref().and_then(Path::parent) {
                         dlg = dlg.set_directory(d);
                     }
                     if let Some(p) = dlg.pick_file() {
@@ -1935,7 +2008,12 @@ impl App {
     fn setup_game_details(&mut self, ui: &mut egui::Ui, s: &GameStatus) {
         let l = language(self.settings.russian);
         ui.horizontal_wrapped(|ui| {
-            chip(ui, &format!("{}-bit", s.bitness), t::TEXT_SOFT, false);
+            chip(
+                ui,
+                &format!("{}{}", s.bitness, l("-bit", " бит")),
+                t::TEXT_SOFT,
+                false,
+            );
             chip(ui, s.api.label(), t::TEXT_SOFT, false);
             if let Some((g, _)) = &s.gpu {
                 chip(ui, &g.name, t::TEXT_SOFT, false);
@@ -2132,21 +2210,7 @@ impl App {
         let tile_h = 44.0;
         let row_w = ui.available_width();
         let col_w = ((row_w - gap) / 2.0).floor();
-        let mut tiles = TILES;
-        if active == Backend::Mfg {
-            tiles[1] = Tile {
-                title: "MFG Unlock",
-                detail: game::MFG,
-                ok: |s| s.mfg,
-                optional: false,
-            };
-            tiles[2] = Tile {
-                title: l("Frame Warp settings", "Настройки Frame Warp"),
-                detail: "MFGAdaUnlock.ini",
-                ok: |s| s.mfg_ini,
-                optional: true,
-            };
-        }
+        let tiles = component_tiles(active, self.settings.russian);
         for row in tiles.chunks(2) {
             let (row_rect, _) =
                 ui.allocate_exact_size(Vec2::new(row_w, tile_h), egui::Sense::hover());
@@ -2214,7 +2278,7 @@ impl App {
             let install = egui::Button::new(
                 RichText::new(if switching {
                     format!("{} {}", l("Switch to", "Перейти на"), selected.label())
-                } else if complete {
+                } else if complete || st.is_some_and(GameStatus::managed_mod) {
                     format!("{} {}", l("Repair", "Восстановить"), selected.label())
                 } else {
                     l("Install Reflex 2", "Установить Reflex 2").into()
@@ -2426,10 +2490,28 @@ impl eframe::App for App {
         );
     }
 
+    // eframe calls logic even when the game covers a minimized launcher.
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if self.running
+            && self.progress >= installer::WRITING_FILES
+            && ctx.input(|i| i.viewport().close_requested())
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.last_error = Some(
+                language(self.settings.russian)(
+                    "Wait for the file operation to finish before closing.",
+                    "Дождись завершения операции с файлами перед закрытием.",
+                )
+                .into(),
+            );
+        }
+        self.statistics.poll(ctx);
+        self.statistics.flush_changes(frame.storage_mut());
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let l = language(self.settings.russian);
         self.poll_app_update(ui.ctx());
-        self.statistics.poll(ui.ctx());
         if matches!(
             self.app_update,
             AppUpdate::Downloading(_) | AppUpdate::Restarting
@@ -2570,23 +2652,13 @@ impl eframe::App for App {
                         if ui.available_width() > 230. {
                             // ── Ko-fi (rightmost) ────────────────────
                             if self.kofi_icon.is_none() {
-                                self.kofi_icon =
-                                    image::load_from_memory(include_bytes!("../assets/kofi.png"))
-                                        .ok()
-                                        .map(|i| {
-                                            let i = i.to_rgba8();
-                                            let (w, h) = i.dimensions();
-                                            ui.ctx().load_texture(
-                                                "kofi",
-                                                egui::ColorImage::from_rgba_unmultiplied(
-                                                    [w as usize, h as usize],
-                                                    i.as_raw(),
-                                                ),
-                                                egui::TextureOptions::LINEAR,
-                                            )
-                                        });
+                                self.kofi_icon = load_icon(
+                                    ui.ctx(),
+                                    "kofi",
+                                    include_bytes!("../assets/kofi.png"),
+                                );
                             }
-                            let label = l("Support original author", "Поддержать автора");
+                            let label = l("Support original author", "Автору DLSS5OneClick");
                             let galley = ui.painter().layout_no_wrap(
                                 label.to_owned(),
                                 t::plex_semibold(12.5),
@@ -2627,7 +2699,7 @@ impl eframe::App for App {
                         // In a narrow window these used to be drawn over the
                         // page tabs — "About" and "Ready" on the same pixels.
                         // Decoration goes first, the tabs stay reachable (#64).
-                        if ui.available_width() > 90.0 {
+                        if ui.available_width() > 116.0 {
                             chip(
                                 ui,
                                 concat!("v", env!("CARGO_PKG_VERSION")),
@@ -2677,9 +2749,7 @@ impl eframe::App for App {
                 )
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        // The button is drawn after the text but sits on top of
-                        // it: reserve its width first, or the wrapped last line
-                        // runs underneath it (#77).
+                        // Reserve space for the button before wrapping the tip.
                         let tip_w = (ui.available_width() - 92.0).max(120.0);
                         ui.vertical(|ui| {
                             ui.set_max_width(tip_w);
@@ -2734,6 +2804,7 @@ l("Choose an offline single-player game with DirectX 12 and DLSS Super Resolutio
                                     self.settings.russian,
                                     !self.running && self.update_queue.is_empty(),
                                 );
+                                self.statistics.flush_changes(_frame.storage_mut());
                             });
                         return;
                     }
@@ -2804,7 +2875,74 @@ l("Choose an offline single-player game with DirectX 12 and DLSS Super Resolutio
     }
 }
 
+#[cfg(windows)]
+fn setup_window_drag(window: &dyn raw_window_handle::HasWindowHandle) {
+    use raw_window_handle::RawWindowHandle;
+    use windows_sys::Win32::{
+        Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+        Graphics::Gdi::InvalidateRect,
+        UI::{
+            Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
+            WindowsAndMessaging::*,
+        },
+    };
+
+    unsafe extern "system" fn on_drag(
+        hwnd: HWND,
+        msg: u32,
+        wp: WPARAM,
+        lp: LPARAM,
+        id: usize,
+        dragging: usize,
+    ) -> LRESULT {
+        match msg {
+            WM_ENTERSIZEMOVE | WM_EXITSIZEMOVE => {
+                let active = msg == WM_ENTERSIZEMOVE;
+                SetWindowSubclass(hwnd, Some(on_drag), id, active as usize);
+                if !active {
+                    InvalidateRect(hwnd, std::ptr::null(), 0);
+                }
+            }
+            WM_WINDOWPOSCHANGED if dragging != 0 && lp != 0 => {
+                // WM_WINDOWPOSCHANGED supplies a WINDOWPOS valid for this call.
+                let flags = (*(lp as *const WINDOWPOS)).flags;
+                // winit emits Moved here, making egui present a frame for every step.
+                // Keep native move handling. Resize and DPI changes still go through winit.
+                if flags
+                    & (SWP_NOMOVE | SWP_NOSIZE | SWP_HIDEWINDOW | SWP_SHOWWINDOW | SWP_FRAMECHANGED)
+                    == SWP_NOSIZE
+                {
+                    return DefWindowProcW(hwnd, msg, wp, lp);
+                }
+            }
+            WM_NCDESTROY => {
+                RemoveWindowSubclass(hwnd, Some(on_drag), id);
+            }
+            _ => {}
+        }
+        DefSubclassProc(hwnd, msg, wp, lp)
+    }
+
+    let Ok(handle) = window.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::Win32(win) = handle.as_raw() else {
+        return;
+    };
+    // Installed on the UI thread. Ref data is a per-window flag, never a pointer to App.
+    unsafe {
+        SetWindowSubclass(win.hwnd.get() as _, Some(on_drag), 1, 0);
+    }
+}
+
 pub fn run() -> eframe::Result {
+    let instance = match installer::gui_lock() {
+        Ok(instance) => instance,
+        Err(e) => {
+            crate::report_gui_error(&format!("{e:#}"));
+            return Ok(());
+        }
+    };
     let (restart_tx, restart_rx) = channel();
     let mut viewport = egui::ViewportBuilder::default()
         // Keep the existing settings directory across future version changes.
@@ -2829,6 +2967,7 @@ pub fn run() -> eframe::Result {
         Box::new(move |cc| Ok(Box::new(App::new(cc, restart_tx)))),
     )?;
     // Let eframe finish saving settings before the new process starts.
+    drop(instance);
     if let Ok(pending) = restart_rx.try_recv() {
         if let Err(e) = pending.install() {
             crate::report_gui_error(&format!("Reflex2OneClick update failed.\n{e:#}"));
@@ -2840,6 +2979,46 @@ pub fn run() -> eframe::Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn component_labels_follow_the_selected_mod_and_language() {
+        let warp = component_tiles(Backend::Warp, true);
+        assert_eq!(warp[1].detail, game::ADDON);
+        assert_eq!(warp[2].title, "Ввод мыши");
+        assert_eq!(warp[2].detail, game::HELPER);
+        assert!(!warp[2].optional);
+        let mfg = component_tiles(Backend::Mfg, false);
+        assert_eq!(mfg[1].detail, game::MFG);
+        assert_eq!(mfg[2].title, "Frame Warp settings");
+        assert_eq!(mfg[2].detail, Backend::Mfg.ini());
+        assert!(mfg[2].optional);
+    }
+
+    #[test]
+    fn installer_status_handles_completion_and_disconnection_in_russian() {
+        let mut app = App::from_storage(None, channel().1, channel().0);
+        app.settings.russian = true;
+        for success in [true, false] {
+            let (tx, rx) = channel();
+            app.rx = Some(rx);
+            app.running = true;
+            if success {
+                tx.send(Msg::Finished(Ok(String::new()))).unwrap();
+            }
+            drop(tx);
+            app.pump();
+            assert!(!app.running);
+            assert_eq!(
+                app.progress_msg,
+                if success {
+                    "Готово."
+                } else {
+                    "Ошибка."
+                }
+            );
+            assert_eq!(app.last_error.is_some(), !success);
+        }
+    }
 
     #[test]
     fn app_update_stays_idle_until_requested_and_handles_missing_releases() {
@@ -2866,6 +3045,34 @@ mod tests {
                 AppUpdate::Checked(Check::Unpublished)
             ));
             assert!(restart_rx.try_recv().is_err());
+        }
+    }
+
+    #[test]
+    fn interrupted_setup_offers_recovery_instead_of_install_or_remove() {
+        let tmp = tempfile::tempdir().unwrap();
+        let exe = game::testutil::make_pe(&tmp.path().join("demo.exe"), game::PE_X64);
+        let mut st = game::inspect(&exe).unwrap();
+        st.recovery_pending = true;
+        let mut app = App::from_storage(None, channel().1, channel().0);
+        app.status = Some(Ok(Arc::new(st)));
+        let ctx = egui::Context::default();
+        t::install(&ctx);
+        for russian in [false, true] {
+            app.settings.russian = russian;
+            let mut frame = ctx.run_ui(Default::default(), |ui| app.setup_page(ui));
+            frame.textures_delta.clear();
+            let has = |s: &str| {
+                frame.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text()==s))
+            };
+            let l = language(russian);
+            assert!(has(l(
+                "Restore previous files",
+                "Восстановить прежние файлы"
+            )));
+            assert!(
+                !has(l("Remove", "Удалить")) && !has(l("Install Reflex 2", "Установить Reflex 2"))
+            );
         }
     }
 
@@ -2947,8 +3154,6 @@ mod tests {
         assert!(app.status.as_ref().unwrap().as_ref().unwrap().mfg_ini);
     }
 
-    /// A long game title used to wrap and then get sliced by the caption's
-    /// clip rect, so it read as cut off mid-word. Shorten it honestly (#77).
     #[test]
     fn a_long_title_is_shortened_with_an_ellipsis() {
         // Fake metrics: every character is 10 wide.
@@ -2978,6 +3183,56 @@ mod tests {
             poster: library::Poster::SteamCdn(0),
         }
     }
+
+    #[test]
+    fn library_order_tracks_sort_search_and_installs() {
+        let mut app = App::from_storage(None, channel().1, channel().0);
+        app.games = vec![game_at("Beta"), game_at("alpha"), game_at("Demo")];
+        app.games[0].installed += std::time::Duration::from_secs(1);
+        app.games[2].store = Store::Epic;
+        app.settings.sort_newest = false;
+        let steam = Some(Store::Steam);
+        assert_eq!(app.game_sections()[&steam], [1, 0]);
+        app.settings.sort_newest = true;
+        assert_eq!(app.game_sections()[&steam], [0, 1]);
+        app.search = "  ALP ".into();
+        assert_eq!(app.game_sections(), HashMap::from([(steam, vec![1])]));
+        app.search.clear();
+
+        let tmp = tempfile::tempdir().unwrap();
+        let exe = game::testutil::make_pe_importing(&tmp.path().join("demo.exe"), "d3d12.dll", &[]);
+        let mut meta = meta_from_status(&game::inspect(&exe).unwrap());
+        meta.installed = true;
+        app.meta.insert(0, meta);
+        let groups = app.game_sections();
+        assert_eq!(groups[&None], [0]);
+        assert_eq!(groups[&steam], [1]);
+        assert_eq!(groups[&Some(Store::Epic)], [2]);
+    }
+
+    #[test]
+    fn posters_are_loaded_in_batches_even_with_multiple_layout_passes() {
+        let mut app = App::from_storage(None, channel().1, channel().0);
+        let (tx, rx) = channel();
+        app.poster_rx = Some(rx);
+        for i in 0..POSTERS_PER_FRAME + 1 {
+            tx.send((i, Some(egui::ColorImage::filled([2, 2], Color32::WHITE))))
+                .unwrap();
+        }
+        let ctx = egui::Context::default();
+        let mut frame = ctx.run_ui(Default::default(), |_| {
+            app.pump_library(&ctx);
+            if ctx.current_pass_index() == 0 {
+                ctx.request_discard("test second pass");
+            }
+        });
+        frame.textures_delta.clear();
+        assert_eq!(app.posters.len(), POSTERS_PER_FRAME);
+        let mut frame = ctx.run_ui(Default::default(), |_| app.pump_library(&ctx));
+        frame.textures_delta.clear();
+        assert_eq!(app.posters.len(), POSTERS_PER_FRAME + 1);
+    }
+
     #[test]
     fn the_card_for_an_exe_is_found_by_its_folder() {
         let games = [

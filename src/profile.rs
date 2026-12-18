@@ -292,6 +292,39 @@ fn read(path: &Path) -> Result<Option<String>> {
     ensure!(!text.contains('\0'), "Unsupported INI encoding");
     Ok(Some(text))
 }
+fn ini_text(dir: &Path, b: Backend) -> Result<(Option<String>, String)> {
+    let source = read(&dir.join(b.ini()))?;
+    let mut base = source.clone().unwrap_or_default();
+    if source.is_none() && b == Backend::Warp {
+        if let Some(legacy) = read(&dir.join("ReShade.ini"))? {
+            let mut inside = false;
+            for line in legacy.split_inclusive('\n') {
+                if let Some(s) = section(line) {
+                    inside = s.eq_ignore_ascii_case("Reflex2Warp");
+                }
+                if inside {
+                    base.push_str(line);
+                }
+            }
+        }
+    }
+    Ok((source, base))
+}
+fn enabled(text: &str, b: Backend) -> Option<bool> {
+    let range = locate(text, b.section("Enabled"), "Enabled").ok()?.0?;
+    match text[range].to_ascii_lowercase().as_str() {
+        "1" | "true" => Some(true),
+        "0" | "false" => Some(false),
+        _ => None,
+    }
+}
+
+#[cfg(frameview_sdk)]
+pub fn warp_setting(dir: &Path, b: Backend) -> Option<bool> {
+    let (_, text) = ini_text(dir, b).ok()?;
+    enabled(&text, b)
+}
+
 fn atomic(path: &Path, data: &str) -> Result<()> {
     let mut f = NamedTempFile::new_in(path.parent().unwrap())?;
     f.write_all(data.as_bytes())?;
@@ -308,7 +341,7 @@ pub enum Generation {
 }
 pub fn generation(dir: &Path) -> Generation {
     log_tail(&dir.join("ReShade.log"))
-        .map(|log| generation_log(&log))
+        .map(|log| crate::warp_log::parse(&log).fg)
         .unwrap_or(Generation::Unknown)
 }
 
@@ -320,54 +353,9 @@ pub fn log_tail(path: &Path) -> std::io::Result<String> {
     f.take(512 * 1024).read_to_end(&mut buf)?;
     Ok(String::from_utf8_lossy(&buf).into_owned())
 }
-pub fn generation_log(log: &str) -> Generation {
-    let mut result = Generation::Unknown;
-    for line in log.lines().rev() {
-        if line.contains("Reflex2Warp: frame generation: interpolation evaluations stopped") {
-            return Generation::Stopped;
-        }
-        if line.contains("Reflex2Warp: frame generation: interpolation evaluations active") {
-            return Generation::Seen(None);
-        }
-        if line.contains("Reflex2Warp: frame generation: groups") {
-            if let Some((_, tail)) = line.split_once("matched ") {
-                if let Some(x) = tail
-                    .split('x')
-                    .next()
-                    .and_then(|n| n.parse::<u32>().ok())
-                    .filter(|x| *x >= 2)
-                {
-                    return Generation::Seen(Some(x));
-                }
-            }
-        }
-        if line.contains("[MFG Unlock]") {
-            if let Some((_, tail)) = line.split_once("Frame Warp: ") {
-                if let Some((n, g)) = tail.split_once(" presents (") {
-                    let total = n.parse::<u32>().unwrap_or(0);
-                    let generated = g
-                        .split_whitespace()
-                        .next()
-                        .and_then(|x| x.parse::<u32>().ok())
-                        .unwrap_or(0);
-                    if generated > 0 && generated < total {
-                        let base = total - generated;
-                        let ratio = total as f64 / base as f64;
-                        // Entering a menu can end a run with a partially generated interval.
-                        // Prefer the latest full group. A mixed sample alone proves only FG.
-                        if base >= 10
-                            && (ratio - ratio.round()).abs() < 0.03
-                            && (2.0..=6.0).contains(&ratio.round())
-                        {
-                            return Generation::Seen(Some(ratio.round() as u32));
-                        }
-                        result = Generation::Seen(None);
-                    }
-                }
-            }
-        }
-    }
-    result
+#[cfg(test)]
+fn generation_log(log: &str) -> Generation {
+    crate::warp_log::parse(log).fg
 }
 
 pub struct Profile {
@@ -403,22 +391,18 @@ impl Profile {
     }
 
     pub fn open(exe: &Path, b: Backend) -> Result<Self> {
+        let mut p = Self::read_settings(exe, b)?;
+        p.fg = generation(exe.parent().context("Missing game directory")?);
+        Ok(p)
+    }
+
+    pub fn enabled_setting(&self) -> Option<bool> {
+        enabled(&self.base, self.backend)
+    }
+
+    pub fn read_settings(exe: &Path, b: Backend) -> Result<Self> {
         let dir = exe.parent().context("Missing game directory")?;
-        let source = read(&dir.join(b.ini()))?;
-        let mut base = source.clone().unwrap_or_default();
-        if source.is_none() && b == Backend::Warp {
-            if let Some(legacy) = read(&dir.join("ReShade.ini"))? {
-                let mut inside = false;
-                for line in legacy.split_inclusive('\n') {
-                    if let Some(s) = section(line) {
-                        inside = s.eq_ignore_ascii_case("Reflex2Warp");
-                    }
-                    if inside {
-                        base.push_str(line);
-                    }
-                }
-            }
-        }
+        let (source, base) = ini_text(dir, b)?;
         let mut values = Values::new();
         for f in b.fields() {
             let (range, _) = locate(&base, b.section(f.key), f.key)?;
@@ -446,7 +430,7 @@ impl Profile {
             values,
             source,
             base,
-            fg: generation(dir),
+            fg: Generation::Unknown,
             backup,
             message: String::new(),
         })
@@ -472,6 +456,10 @@ impl Profile {
         let _lock = installer::lock()?;
         installer::check_closed(&self.exe)?;
         let dir = self.exe.parent().unwrap();
+        ensure!(
+            !installer::pending(dir),
+            "Recover the interrupted operation in Setup first."
+        );
         let path = dir.join(self.backend.ini());
         let backup = dir.join(format!("{}.r2oc.bak", self.backend.ini()));
         // Auto-calibration can rewrite the INI while the editor is open.
@@ -538,6 +526,7 @@ mod tests {
 
     #[test]
     fn logs_distinguish_installed_and_active() {
+        assert_eq!(generation_log("[MFG Unlock] mfgunlock: slDLSSGGetState reports 2 frame(s) actually presented since its previous call."), Generation::Seen(Some(2)));
         let tail = "[MFG Unlock] Frame Warp: 242 presents (24 generated)";
         assert_eq!(generation_log(tail), Generation::Seen(None));
         assert_eq!(

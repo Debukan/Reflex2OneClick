@@ -1,19 +1,7 @@
 //! PCGamingWiki as a last resort for a game's graphics API.
 //!
-//! When the exe's imports and the game's own log (see `game::detect_api`) both
-//! leave the API unknown, the wiki's per-game "API" block ("direct3d versions
-//! = 12") can settle it. Two plain requests per game, no key: the Steam app ID
-//! redirects to the game's page (`/api/appid.php`), and the page's wikitext
-//! (`action=parse`) carries the block. The wiki's query API is closed to
-//! arbitrary Cargo queries and its export sits behind a browser check, so this
-//! is the route that works (checked 2026-10-02).
-//!
-//! Detection itself only ever reads the cache (`cached_api`), so a window never
-//! waits on the network; `warm` fills it from a background thread or the
-//! command line. Only a game with a Steam app ID is looked up, one lookup per
-//! game, and each answer is kept (a found API for 60 days, "the wiki has no
-//! single answer" for 7, a failed request for an hour). `DLSS5ONECLICK_NO_PCGW=1`
-//! turns it off. The wiki's text is CC BY-NC-SA 3.0; only the API facts are read.
+//! Detection only reads cached API facts. The background worker or CLI fetches
+//! the Steam game's wikitext when local detection is inconclusive.
 
 use crate::game::Api;
 use anyhow::{Context, Result};
@@ -28,7 +16,8 @@ const NONE_TTL: u64 = 7 * DAY;
 const ERROR_TTL: u64 = 3600;
 
 pub fn disabled() -> bool {
-    std::env::var_os("DLSS5ONECLICK_NO_PCGW").is_some()
+    std::env::var_os("REFLEX2ONECLICK_NO_PCGW").is_some()
+        || std::env::var_os("DLSS5ONECLICK_NO_PCGW").is_some()
 }
 
 fn now() -> u64 {
@@ -39,11 +28,7 @@ fn now() -> u64 {
 }
 
 fn cache_file() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("reflex2oneclick")
-        .join("pcgw-cache.json")
+    crate::data_dir().join("pcgw-cache.json")
 }
 
 fn label(a: Option<Api>) -> &'static str {

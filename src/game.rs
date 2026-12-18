@@ -842,6 +842,7 @@ pub struct GameStatus {
     pub mfg: bool,
     pub mfg_ini: bool,
     pub(crate) manifest: crate::installer::Manifest,
+    pub recovery_pending: bool,
     pub helper: bool,
     pub latewarp: bool,
     pub installed: bool,
@@ -853,10 +854,15 @@ impl GameStatus {
         self.exe.parent().unwrap()
     }
     pub fn managed_mod(&self) -> bool {
-        self.installed && (self.addon || self.mfg || self.helper || self.latewarp)
+        self.installed
+            && (self.manifest.tracks_mod()
+                || self.addon
+                || self.mfg
+                || self.helper
+                || self.latewarp)
     }
     pub fn complete(&self) -> bool {
-        self.reshade && self.latewarp && (self.mfg ^ (self.addon && self.helper))
+        self.reshade && self.latewarp && (self.mfg ^ self.addon) && (self.mfg || self.helper)
     }
 }
 
@@ -918,7 +924,16 @@ pub fn inspect_with(
     }
     let dlss_dirs = dlss_dirs(dir);
     // Setup uses this snapshot for display. Writes recheck the manifest under the installer lock.
-    let manifest = crate::installer::read_manifest(dir).unwrap_or_default();
+    let recovery_pending = crate::installer::pending(dir);
+    if recovery_pending {
+        problems.push(
+            "Interrupted operation. Open Setup to restore previous files (--recover).".into(),
+        );
+    }
+    let manifest = crate::installer::read_manifest(dir).unwrap_or_else(|e| {
+        problems.push(format!("Manifest: {e:#}"));
+        Default::default()
+    });
     let dlss = preferred
         .or(manifest.saved_dir())
         .filter(|p| dlss_dirs.iter().any(|d| d == p))
@@ -964,6 +979,7 @@ pub fn inspect_with(
         mfg,
         mfg_ini: dir.join("MFGAdaUnlock.ini").is_file(),
         manifest,
+        recovery_pending,
         helper,
         latewarp,
         installed,

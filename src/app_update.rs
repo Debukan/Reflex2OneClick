@@ -51,7 +51,10 @@ fn select(data: ApiRelease, current: &str) -> Result<Check> {
         "Invalid release tag"
     );
     let latest = version(tag).context("Expected vMAJOR.MINOR.PATCH")?;
-    if latest <= version(current).context("Invalid installed version")? {
+    // The stable release with the same numeric version supersedes our beta.
+    let beta = current.strip_suffix("-beta");
+    let installed = version(beta.unwrap_or(current)).context("Invalid installed version")?;
+    if latest < installed || (latest == installed && beta.is_none()) {
         return Ok(Check::Current);
     }
     let url = format!("https://github.com/{REPO}/releases/download/{tag}/{ASSET}");
@@ -183,6 +186,15 @@ mod tests {
             bad["assets"][0][field] = json!("wrong");
             assert!(parse(bad).is_err());
         }
+    }
+
+    #[test]
+    fn beta_can_upgrade_to_the_matching_stable_release() {
+        let check = |tag| select(serde_json::from_value(metadata(tag)).unwrap(), "0.7.0-beta");
+        assert!(matches!(check("v0.6.4"), Ok(Check::Current)));
+        assert!(matches!(check("v0.7.0"), Ok(Check::Available(_))));
+        assert!(matches!(check("v0.7.1"), Ok(Check::Available(_))));
+        assert!(check("v0.8.0-beta").is_err());
     }
 
     fn staged(dir: &Path) -> TempPath {
