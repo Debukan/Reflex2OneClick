@@ -42,7 +42,7 @@ fn cache_file() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("dlss5oneclick")
+        .join("reflex2oneclick")
         .join("pcgw-cache.json")
 }
 
@@ -215,11 +215,7 @@ pub fn cached_api(exe: &Path) -> Option<Api> {
 
 fn fetch(appid: u64) -> Result<Option<Api>> {
     let client = reqwest::blocking::Client::builder()
-        .user_agent(concat!(
-            "DLSS5oneclick/",
-            env!("CARGO_PKG_VERSION"),
-            " (+https://github.com/faisalkindi/DLSS5oneclick)"
-        ))
+        .user_agent(concat!("Reflex2OneClick/", env!("CARGO_PKG_VERSION"), ""))
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(8))
         .build()

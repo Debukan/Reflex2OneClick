@@ -1,4 +1,4 @@
-//! The mark: a rounded square holding a stroke-built "5" whose top bar ends in a
+//! The mark: a rounded square holding a stroke-built "2" whose bottom bar ends in a
 //! forward chevron (one click, forward). Painted as vectors so it scales crisply.
 
 use eframe::egui::{self, epaint, Color32, CornerRadius, Pos2, Rect, Stroke};
@@ -18,32 +18,20 @@ pub fn paint_mark(painter: &egui::Painter, rect: Rect, square: Color32, glyph: C
         square,
     );
 
-    // top bar, spine, shelf
-    painter.line_segment([p(8.0, 6.5), p(16.0, 6.5)], stroke);
-    painter.line_segment([p(8.0, 6.5), p(8.0, 11.5)], stroke);
-    painter.line_segment([p(8.0, 11.5), p(13.2, 11.5)], stroke);
-    // round caps
-    for c in [p(8.0, 6.5), p(16.0, 6.5), p(8.0, 11.5), p(8.5, 18.5)] {
-        painter.circle_filled(c, w / 2.0, glyph);
-    }
-    // bowl: half circle centred (13.2, 15) r 3.5, from top to bottom on the right
-    let (cx, cy, r) = (13.2, 15.0, 3.5);
-    let pts: Vec<Pos2> = (0..=24)
+    let mut points: Vec<Pos2> = (0..=24)
         .map(|i| {
-            let t = -std::f32::consts::FRAC_PI_2 + std::f32::consts::PI * (i as f32 / 24.0);
-            p(cx + r * t.cos(), cy + r * t.sin())
+            let angle = std::f32::consts::PI * (i as f32 / 24.0);
+            p(11.75 - 4.25 * angle.cos(), 10.0 - 4.25 * angle.sin())
         })
         .collect();
-    painter.add(epaint::PathShape::line(pts, stroke));
-    painter.line_segment([p(13.2, 18.5), p(8.5, 18.5)], stroke);
-
+    points.extend([p(7.5, 18.0), p(17.0, 18.0)]);
+    painter.add(epaint::PathShape::line(points, stroke));
+    painter.circle_filled(p(7.5, 10.0), w / 2.0, glyph);
     if chevron {
-        let cs = Stroke::new(1.8 * u, glyph);
         painter.add(epaint::PathShape::line(
-            vec![p(15.0, 4.5), p(17.5, 6.5), p(15.0, 8.5)],
-            cs,
+            vec![p(15.0, 16.0), p(17.5, 18.0), p(15.0, 20.0)],
+            Stroke::new(1.8 * u, glyph),
         ));
-        painter.circle_filled(p(17.5, 6.5), 0.9 * u, glyph);
     }
 }
 

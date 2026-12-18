@@ -1,11 +1,6 @@
-//! Which GPU is present, read from the display-adapter class key in the registry
-//! (`DriverDesc` under `SYSTEM\CurrentControlSet\Control\Class\{4d36e968-…}\NNNN`).
-//! No D3D device is created; this is enough to say "not NVIDIA" or "GTX, no tensor
-//! cores" before anything is downloaded, and to show the expected cost tier.
+//! Read display adapters from the Windows registry without creating a D3D device.
 
-/// NVIDIA's own version number from the Windows driver version: the last five
-/// digits with a decimal before the last two (32.0.16.1656 -> 616.56). Verified
-/// against this machine, where the NVIDIA App reports 616.56.
+/// Convert the last five Windows driver digits to NVIDIA's version (32.0.16.1656 -> 616.56).
 pub fn nvidia_driver_number(windows_version: &str) -> Option<String> {
     let digits: String = windows_version
         .split('.')
@@ -84,48 +79,21 @@ pub struct Gpu {
     pub vendor: String,
 }
 
-/// What the DLSS 5 model can do on this GPU. Facts as reported 2026-08-31:
-/// the leaked model is FP8 with Blackwell-only kernels; ShortFuse's `.SF`
-/// build adds Ada binaries and an FP16 path for Turing/Ampere; anything
-/// without tensor cores (GTX) or from another vendor cannot run it at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tier {
-    /// RTX 50: native FP8, the intended target.
     Rtx50,
-    /// RTX 40: patched binaries, noticeable frame cost.
     Rtx40,
-    /// RTX 20/30: FP16 path, heavy frame cost.
     Rtx2030,
-    /// NVIDIA but not RTX (GTX, GT, Quadro without tensor cores…): cannot run.
     NvidiaNoTensor,
-    /// AMD Radeon RX 9000 / 7000 (RDNA 4 / 3): NGX does not exist there, but
-    /// AMDNR's OptiScaler build runs the network through HIP in the driver.
     Amd,
-    /// AMD (older or integrated) / Intel / other: NGX does not exist there.
     NotNvidia,
     Unknown,
 }
-
 impl Tier {
-    pub fn label(self) -> &'static str {
-        match self {
-            Tier::Rtx50 => "RTX 50 · full speed",
-            Tier::Rtx40 => "RTX 40 · patched build, moderate cost",
-            Tier::Rtx2030 => "RTX 20/30 · FP16 path, heavy cost",
-            Tier::NvidiaNoTensor => "no tensor cores",
-            Tier::Amd => "AMD RX 7000/9000 · AMDNR build, heavy cost",
-            Tier::NotNvidia => "not NVIDIA",
-            Tier::Unknown => "GPU unknown",
-        }
-    }
     pub fn can_run(self) -> bool {
-        matches!(
-            self,
-            Tier::Rtx50 | Tier::Rtx40 | Tier::Rtx2030 | Tier::Amd | Tier::Unknown
-        )
+        matches!(self, Tier::Rtx50 | Tier::Rtx40 | Tier::Rtx2030)
     }
 }
-
 /// An adapter that is not a graphics card: a hypervisor's, a remote session's,
 /// or one of the software "monitors" that VR runtimes and virtual-display
 /// drivers register (Meta Virtual Monitor, an IDDCX device, a capture-card
@@ -164,9 +132,6 @@ pub fn is_virtual_adapter(name: &str) -> bool {
     .any(|v| n.contains(v))
 }
 
-/// A Radeon the AMDNR build runs on: RX 7000 and 9000 (desktop and mobile) and
-/// Strix Halo's 8060S / 8050S. RX 6000 needs AMD's HIP SDK and a different
-/// runtime, and every older or integrated Radeon is out.
 fn is_amd_rdna34(lower: &str) -> bool {
     if !lower.contains("radeon") {
         return false;
@@ -221,7 +186,7 @@ pub fn classify(name: &str) -> Tier {
     Tier::Unknown
 }
 
-/// Best GPU for DLSS 5 among the installed adapters (an RTX beside an iGPU wins).
+/// Best GPU for Frame Warp among the installed adapters (an RTX beside an iGPU wins).
 pub fn best() -> Option<(Gpu, Tier)> {
     let mut all: Vec<(Gpu, Tier)> = list()
         .into_iter()

@@ -61,7 +61,7 @@ impl Store {
 pub enum Poster {
     /// A jpeg/png on disk.
     File(PathBuf),
-    /// Steam CDN, cached under `%LOCALAPPDATA%\dlss5oneclick\posters\steam_<appid>.jpg`.
+    /// Steam CDN, cached under `%LOCALAPPDATA%\reflex2oneclick\posters\steam_<appid>.jpg`.
     SteamCdn(u64),
     /// No artwork anywhere: the launch exe's icon.
     ExeIcon(PathBuf),
@@ -717,7 +717,7 @@ pub fn poster_cache_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("dlss5oneclick")
+        .join("reflex2oneclick")
         .join("posters")
 }
 
@@ -1004,7 +1004,7 @@ mod tests {
     /// whether the card knows the exe or only the folder.
     #[test]
     fn added_games_round_trip() {
-        let tmp = std::env::temp_dir().join("dlss5oneclick-test-added");
+        let tmp = std::env::temp_dir().join("reflex2oneclick-test-added");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(tmp.join("Bin")).unwrap();
         let exe = tmp.join("Bin").join("Game.exe");
@@ -1013,7 +1013,7 @@ mod tests {
         let list = added_games(&[tmp.clone(), exe.clone()]);
         assert_eq!(list.len(), 2);
         assert!(list.iter().all(|g| g.store == Store::Manual));
-        assert_eq!(list[0].title, "dlss5oneclick-test-added");
+        assert_eq!(list[0].title, "reflex2oneclick-test-added");
         assert_eq!(list[1].title, "Game");
         assert_eq!(list[1].dir, tmp.join("Bin"));
         assert_eq!(list[1].exe_hint.as_deref(), Some(exe.as_path()));

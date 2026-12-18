@@ -8,126 +8,12 @@ use std::path::{Path, PathBuf};
 
 pub const PE_X64: u16 = 0x8664;
 pub const PE_X86: u16 = 0x014C;
-
-pub const FEEDER_ADDON: &str = "dlss5-feed.addon64";
-/// 32-bit games: the in-game half of the Feeder, and the 64-bit helper folder
-/// beside the exe that holds everything a 32-bit process cannot load
-/// (a 64-bit ReShade, the DLSS 5 add-on, the two NVIDIA DLLs, the helper exe).
-pub const FEEDER_ADDON32: &str = "dlss5-feed.addon32";
-/// The Feeder's 64-bit helper mode (1.18.0-beta.1): the 32-bit add-on's in-game
-/// half built as 64-bit code, for a 64-bit game that cannot take the normal
-/// add-on. It has the Direct3D 10 backend the normal one lacks, so it is the
-/// only route for a 64-bit DirectX 10 game (Crysis, #134). NGX runs in the
-/// same `host64\` helper as for a 32-bit game.
-pub const FEEDER_HELPER_ADDON: &str = "dlss5-feed-helper.addon64";
 pub const HOST_DIR: &str = "host64";
 pub const HOST_EXE: &str = "dlss5-feed-host64.exe";
-pub const FEEDER_FX: &str = "DLSS5_Feed.fx";
-pub const DLSS5_ADDON: &str = "renodx-dlss5.addon64";
-/// ShortFuse's own DLSS add-on (`renodx-dlss-SF-*` on rhi-repo): the RenoDX
-/// author's neural consumer, which hooks the game's NGX calls in D3D11 and
-/// D3D12 itself. It takes the place of `renodx-dlss5.addon64`; the two cannot
-/// run together.
-pub const SF_ADDON: &str = "renodx-dlss.addon64";
-/// The ShortFuse add-on release tag this tool placed.
-pub const SF_ADDON_MARKER: &str = "renodx-dlss.addon64.dlss5oneclick";
-/// Beside a ShortFuse add-on placed from 0.14.3 on, when ShortFuse stopped
-/// being the first setup: this one was chosen (the next setup after the DLSS 5
-/// add-on, or Advanced), so Update keeps it. One without it was the old
-/// default and moves to the DLSS 5 add-on.
-pub const SF_CHOSEN_MARKER: &str = "renodx-dlss.addon64.chosen.dlss5oneclick";
-pub const DLSSNR_DLL: &str = "nvngx_dlssnr.dll";
 pub const DLSS_DLL: &str = "nvngx_dlss.dll";
-pub const LUMENITE_KERNEL_FX: &str = "lumenite_Kernel.fx";
-pub const LUMENITE_BLUENOISE: &str = "lumenite_bluenoise256.png";
-pub const BRIDGE_ADDON: &str = "dlss5-bridge.addon64";
-/// mavismmg/MFGAdaUnlock-RenoDx: a ReShade add-on that lifts NVIDIA's RTX 50
-/// gate on multi-frame generation and corrects the temporal midpoint, entirely
-/// in mapped memory. One file, MIT, nothing in the game folder modified.
-pub const MFG_ADDON: &str = "renodx-mfgunlock.addon64";
-/// NVIDIA's frame-generation runtime. The MFG add-on validates this provider by
-/// build and refuses anything it does not know, so the version beside the game
-/// decides whether the unlock does anything at all.
-pub const DLSSG_DLL: &str = "nvngx_dlssg.dll";
-pub const DLSSG_MARKER: &str = "nvngx_dlssg.dll.dlss5oneclick";
-/// The game's own provider, moved aside before ours goes in. Never deleted:
-/// Remove puts it back.
-pub const DLSSG_BACKUP: &str = "nvngx_dlssg.dll.original";
-/// Sidecar for a dgVoodoo `d3d9.dll` this tool downloaded. Remove used to leave
-/// dgVoodoo behind on every DX9 game, so a game that would not start kept not
-/// starting after Remove and there was nothing saying which file to delete (#91).
-/// A second line, `conf-ours`, marks a `dgVoodoo.conf` this tool created rather
-/// than merged into someone's existing one.
-pub const DGVOODOO_MARKER: &str = "d3d9.dll.dlss5oneclick";
-pub const DGVOODOO_CONF: &str = "dgVoodoo.conf";
-/// matiasLombo's neural-upstream add-on. The name is not ours to choose: the
-/// NGX snippet gates feature creation on the calling module's path containing
-/// `nvngx.dll`, and under any other name it returns 0xBAD00002 and does nothing.
-pub const UPSTREAM_ADDON: &str = "nvngx.dll.addon64";
-/// kibblerz's DLSS5 ReShade AIO: its own NR + super resolution + frame
-/// generation pipeline as one ReShade add-on, for games with no DLSS of their
-/// own. Takes the place of the Feeder and the RenoDX add-on together.
-pub const AIO_ADDON: &str = "standalone-dlssnr.addon64";
-/// Files this tool wrote for an AIO install, one path per line, tag in the header.
-pub const AIO_MANIFEST: &str = ".dlss5oneclick-aio-manifest";
-/// dashdogy's Universal RTXMFG placed as a proxy DLL. Two lines: the release
-/// tag, the file name it was given in the game folder (`dxgi.dll`, or
-/// `version.dll` in a Vulkan game), and the size of that file as written.
-pub const RTXMFG_MARKER: &str = "RTXMFG.dll.dlss5oneclick";
-/// RTX Encore's one DLL, renamed to a name the game loads: this marker records
-/// the release tag, the name it went in as and the size written (three lines).
-pub const ENCORE_MARKER: &str = "rtx-encore.dll.dlss5oneclick";
-/// The mod's own settings file, created and rewritten by the mod itself.
-pub const ENCORE_CONFIG: &str = "rtx-encore.jsonc";
-/// Its third-party notices travel with every copy of a release.
-pub const ENCORE_NOTICES: &str = "RTX-Encore-THIRD-PARTY-NOTICES.md";
-/// Files this tool wrote for an OptiScaler install, one path per line.
-pub const OPTI_MANIFEST: &str = ".dlss5oneclick-optiscaler-manifest";
-/// Sidecar written next to an `nvngx_dlss.dll` this tool placed, so it is never mistaken for the game's own.
 pub const DLSS_MARKER: &str = "nvngx_dlss.dll.dlss5oneclick";
-/// Same idea for the neural model and for ReShade: the release tag / version this
-/// tool placed, so Install can tell "ours and stale" from "the user's own".
-pub const DLSSNR_MARKER: &str = "nvngx_dlssnr.dll.dlss5oneclick";
-pub const RESHADE_MARKER: &str = "dxgi.dll.dlss5oneclick";
-/// The DLSS 5 add-on release tag this tool placed. Every build carries the same
-/// embedded FileVersion (0.2026.0828.0517 in 4.55 and 4.70 alike), so the
-/// Feeder's host names them all "v4.6 engine" and warns about a combination the
-/// classic build is not part of. The tag is the only way to tell them apart.
-pub const DLSS5_ADDON_MARKER: &str = "renodx-dlss5.addon64.dlss5oneclick";
-/// Written once the 8.x add-on's faster settings went into this game's
-/// ReShade.ini: they are the tool's starting point, not something it keeps
-/// putting back, so a later Install leaves the player's choices alone even when
-/// the add-on stores a default by leaving its key out.
-pub const DLSS5_SETTINGS_MARKER: &str = "renodx-dlss5.settings.dlss5oneclick";
-/// The DLSS5-Feeder release tag this tool placed, so a stale install can be
-/// spotted without downloading the zip to compare sizes.
-pub const FEEDER_MARKER: &str = "dlss5-feed.dlss5oneclick";
 pub const RESHADE_PROXY: &str = "dxgi.dll";
-/// Shader headers the official installer fetches from crosire/reshade-shaders (branch `slim`).
-/// Not inside the setup exe. DLSS5_Feed.fx and every lumenite_*.fx include ReShade.fxh;
-/// DLSS5_Feed.fx also includes DrawText.fxh; ReShadeUI.fxh is the standard companion.
-pub const RESHADE_HEADERS: [&str; 3] = ["ReShade.fxh", "ReShadeUI.fxh", "DrawText.fxh"];
-/// Name of the RenoDX game mod this tool placed (one line), so Remove takes only that one.
-pub const RENODX_MANIFEST: &str = ".dlss5oneclick-renodx";
-/// REFramework (praydog) loads as dinput8.dll; RE Engine games crash under ReShade without it.
-pub const REFRAMEWORK_DLL: &str = "dinput8.dll";
-pub const REFRAMEWORK_MARKER: &str = ".dlss5oneclick-reframework";
-/// Every RE Engine game keeps its base archive under this name next to the exe.
 pub const RE_ENGINE_PAK: &str = "re_chunk_000.pak";
-
-/// Gears of War: E-Day's own exe, under the folder the launch stub sits in.
-const GEARS_EDAY_EXE: [&str; 4] = ["FairlightConcept", "Binaries", "WinGDK", "GoWEDay.exe"];
-
-/// True for the Gears of War: E-Day install in `d`.
-pub fn is_gears_eday(d: &Path) -> bool {
-    GEARS_EDAY_EXE
-        .iter()
-        .fold(d.to_path_buf(), |p, n| p.join(n))
-        .is_file()
-}
-pub const RESHADE_INI: &str = "ReShade.ini";
-pub const RESHADE_PRESET: &str = "ReShadePreset.ini";
-
 /// 64 or 32, read from the PE header's Machine field.
 pub fn exe_bitness(exe: &Path) -> Result<u8> {
     let mut f = fs::File::open(exe).with_context(|| format!("cannot open {}", exe.display()))?;
@@ -166,67 +52,20 @@ pub fn is_reshade_dll(path: &Path) -> bool {
     }
 }
 
-/// True when `dinput8.dll` is really REFramework rather than something else
-/// wearing that name.
-///
-/// `dinput8.dll` is a proxy slot, not a product: REFramework uses it, and so do
-/// the RTX 20/30 frame-generation mods (`dlssg_for_sm75` and `dlssg_for_sm86`
-/// ship `dinput8.dll` and `version.dll` to intercept nvapi and spoof the GPU
-/// architecture). Testing only for the file's presence meant an RE Engine game
-/// with one of those installed looked like it already had REFramework, so the
-/// install skipped it — and RE Engine games crash under ReShade without it.
-pub fn is_reframework_dll(path: &Path) -> bool {
-    let Ok(bytes) = fs::read(path) else {
-        return false;
-    };
-    let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
-    // praydog's own name and the project's are both in every build; the
-    // frame-generation proxies carry neither.
-    has(b"REFramework") || has(b"praydog")
-}
-
-/// OptiScaler's own `dxgi.dll` carries the string `ReShade` six times, because
-/// it can load ReShade itself — so "contains ReShade" called it ReShade and
-/// refused to update a game that had OptiScaler installed. crosire's name is in
-/// every real ReShade build (36 hits of `ReShade`, 3 of `crosire` in 6.8.0)
-/// and in none of OptiScaler's, so it settles the two apart; a build that
-/// somehow lacks it still counts unless the file says OptiScaler.
+/// OptiScaler embeds the ReShade name too. Look for crosire when both names occur.
 fn is_reshade_image(bytes: &[u8]) -> bool {
     let has = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
     has(b"ReShade") && (has(b"crosire") || !has(b"OptiScaler"))
 }
 
-/// Which install path applies to a game.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mode {
-    /// Game has no DLSS: DLSS5-Feeder + LumeniteFX fake the DLSS contract.
-    Feeder,
-    /// Game ships its own DLSS: the DLSS 5 add-on hooks the game's NGX calls directly
-    /// (plus dlss5-dx11-bridge when the game renders with D3D11).
-    Native,
-}
-
 /// Graphics API the exe imports, from its PE import table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Api {
-    /// Direct3D 9. DLSS 5 needs a D3D11/12 device; the supported path is
-    /// dgVoodoo2 translating D3D9 to D3D11 so this tool's `dxgi.dll` ReShade
-    /// can load (verified on Dead or Alive 5 Last Round, #17, #37). Install
-    /// downloads official dgVoodoo 2.87.5 into the game folder when missing.
-    /// Aion loads system d3d9.dll by name (#16) so local ReShade d3d9.dll hooks it.
     Dx9,
-    /// Direct3D 10/10.1. The 32-bit Feeder add-on runs these natively from
-    /// 0.13.1-beta.1 (a private D3D11 relay device inside the game process);
-    /// a game imports `d3d10_1.dll` rather than `d3d10.dll` in practice.
     Dx10,
     Dx11,
     Dx12,
-    /// Imports `vulkan-1.dll` and no Direct3D. ReShade reaches a Vulkan game
-    /// through a registered Vulkan layer, not through a `dxgi.dll` beside the
-    /// exe, so this install has nothing to load (#6, Detroit: Become Human).
     Vulkan,
-    /// No static D3D/Vulkan import (loaded at runtime). Treated like DX12 for
-    /// the install plan; DX9 is classified separately when `d3d9.dll` is imported.
     Unknown,
 }
 
@@ -238,7 +77,7 @@ impl Api {
             Api::Dx11 => "DX11",
             Api::Dx12 => "DX12",
             Api::Vulkan => "Vulkan",
-            Api::Unknown => "API unknown, assuming DX12",
+            Api::Unknown => "unknown API",
         }
     }
 }
@@ -305,13 +144,7 @@ fn pe_import_prefix(exe: &Path) -> Option<Vec<u8>> {
     Some(data)
 }
 
-/// Lower-cased DLL names from the exe's static import table. Empty on any parse problem.
-/// Every function name the PE imports from `dll` (lowercased).
-///
-/// Needed because importing `d3d9.dll` does not make a game a Direct3D 9 game:
-/// engines from the D3D9 era onward import it for the `D3DPERF_*` debug markers
-/// alone and render with something far newer, which is how RDR2 read as
-/// DirectX 9 (#53). A real D3D9 renderer calls `Direct3DCreate9`.
+/// List the symbols imported from one DLL. D3DPERF markers alone do not prove a game renders with D3D9.
 pub fn pe_import_fns(exe: &Path, dll: &str) -> Vec<String> {
     let Some(data) = pe_import_prefix(exe) else {
         return vec![];
@@ -419,6 +252,7 @@ pub fn pe_import_fns(exe: &Path, dll: &str) -> Vec<String> {
     parse().unwrap_or_default()
 }
 
+/// Lower-cased DLL names from the executable's static import table.
 pub fn pe_imports(exe: &Path) -> Vec<String> {
     let Some(data) = pe_import_prefix(exe) else {
         return vec![];
@@ -562,15 +396,46 @@ fn d3d9_is_the_renderer(pe: &Path) -> bool {
 /// assumed to be DirectX 12, which Unity's own logs on one machine said it
 /// mostly was not (22 of 26 ran Direct3D 11).
 pub fn detect_api(exe: &Path) -> Api {
+    // A DX12-specific launcher can load its renderer dynamically.
+    let stem = exe
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    if stem.ends_with("_dx12") || stem.ends_with("-dx12") {
+        return Api::Dx12;
+    }
+    if stem.ends_with("_dx11") || stem.ends_with("-dx11") {
+        return Api::Dx11;
+    }
     let a = detect_api_static(exe);
+    if matches!(a, Api::Dx11 | Api::Unknown) {
+        if let Some(api) = api_from_last_run(exe) {
+            return api;
+        }
+        // Only use a ReShade trace of this executable. Some engines also import
+        // d3d11.dll when presenting via a D3D12 command queue.
+        if let Some(dir) = exe.parent() {
+            if let Some(log) = read_log_head(&dir.join("ReShade.log"), 512 * 1024) {
+                let target = format!("into '{}'", slash_lower(&exe.to_string_lossy()));
+                if log.lines().next().is_some_and(|line| {
+                    line.to_ascii_lowercase()
+                        .replace('\\', "/")
+                        .contains(&target)
+                }) && log.contains("Redirecting ID3D12Device::CreateCommandQueue(")
+                    && !log.contains("Passing on to D3D11CreateDeviceAndSwapChain")
+                {
+                    return Api::Dx12;
+                }
+            }
+        }
+    }
     if a != Api::Unknown {
         return a;
     }
     // Last, what PCGamingWiki says for a Steam game (cached; the lookup itself
     // runs on a background thread or the command line, never here).
-    api_from_last_run(exe)
-        .or_else(|| crate::pcgw::cached_api(exe))
-        .unwrap_or(Api::Unknown)
+    crate::pcgw::cached_api(exe).unwrap_or(Api::Unknown)
 }
 
 /// Start of a log, as lossy text.
@@ -747,7 +612,7 @@ fn detect_api_static(exe: &Path) -> Api {
     let agility_sdk = exe
         .parent()
         .is_some_and(|d| has_agility_redist(d).is_some());
-    if api == Api::Dx12 || (api == Api::Dx11 && agility_sdk) {
+    if api == Api::Dx12 || (matches!(api, Api::Dx11 | Api::Unknown) && agility_sdk) {
         // The DirectX 12 Agility SDK redist ships only with D3D12 renderers;
         // RE Engine exes import d3d11.dll statically and create D3D12 at runtime.
         return Api::Dx12;
@@ -822,52 +687,7 @@ fn detect_api_static(exe: &Path) -> Api {
     }
 }
 
-/// dgVoodoo2 next to the exe: its own config/control panel, or its name inside
-/// the wrapper DLL. It translates D3D9 to D3D11, which the Feeder supports.
-pub fn is_dgvoodoo(game_dir: &Path) -> bool {
-    if game_dir.join("dgVoodoo.conf").is_file() || game_dir.join("dgVoodooCpl.exe").is_file() {
-        return true;
-    }
-    let dll = game_dir.join("d3d9.dll");
-    match fs::read(&dll) {
-        Ok(b) => dll_mentions_dgvoodoo(&b),
-        Err(_) => false,
-    }
-}
-
-/// Official dgVoodoo builds embed the product name as UTF-16LE in the PE
-/// resources; older / debug builds may use ASCII. Either counts.
-fn dll_mentions_dgvoodoo(b: &[u8]) -> bool {
-    const NEEDLE: &[u8] = b"dgVoodoo";
-    if b.windows(NEEDLE.len())
-        .any(|w| w.eq_ignore_ascii_case(NEEDLE))
-    {
-        return true;
-    }
-    let n = NEEDLE.len() * 2;
-    if b.len() < n {
-        return false;
-    }
-    b.windows(n).any(|w| {
-        NEEDLE
-            .iter()
-            .enumerate()
-            .all(|(i, &c)| w[i * 2].eq_ignore_ascii_case(&c) && w[i * 2 + 1] == 0)
-    })
-}
-
-/// Anti-cheat present in the install tree, by the files those systems ship.
-/// ReShade add-on injection is exactly what they look for: kicks at best, bans
-/// at worst. Verified file names: EAC `EasyAntiCheat[_EOS]/EasyAntiCheat_EOS_Setup.exe`,
-/// BattlEye `BattlEye/BEService_x64.exe`, `Install_BattlEye.bat`, `*_BE.exe`,
-/// GameGuard `tools/GGSetup.exe` or a `GameGuard` folder, EA Javelin an
-/// `EAAntiCheat` folder or `EAAntiCheat.GameServiceLauncher.exe/.dll` beside
-/// the exe, Tencent ACE an `AntiCheatExpert` folder.
-/// A folder with thousands of entries is an asset store (extracted game
-/// archives, a texture dump), never where a DLL, an anti-cheat, or an exe
-/// lives. Crimson Desert's bin64 carried 318,000 files in two such folders
-/// and every walk here crossed them; clicking the game froze the window for
-/// a minute. Counting stops at the cap, so the check itself stays cheap.
+/// Cap the scan to keep large asset folders from stalling the game picker.
 pub fn huge_dir(d: &Path) -> bool {
     const CAP: usize = 2000;
     fs::read_dir(d)
@@ -875,6 +695,7 @@ pub fn huge_dir(d: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Check for known anti-cheat files up to three levels below the game directory.
 pub fn detect_anticheat(game_dir: &Path) -> Option<&'static str> {
     fn walk(d: &Path, depth: u8) -> Option<&'static str> {
         let rd = fs::read_dir(d).ok()?;
@@ -943,12 +764,6 @@ pub fn known_anticheat_exe(exe: &Path) -> Option<&'static str> {
         .to_ascii_lowercase();
     match n.as_str() {
         "overwatch.exe" => Some("Blizzard anti-cheat (Overwatch)"),
-        // Retail WoW has blocked a dxgi.dll override outright (11.1.7.61965,
-        // and again in 11.2.0: "Your 3D accelerator card is not supported"),
-        // and Blizzard's position is that injecting into the render chain is
-        // against its terms whether or not it is blocked that week. A 3.3.5a
-        // private-server client carries the same exe name and its own rules,
-        // so the warning is the same and the override tick is right there (#45).
         "wow.exe" | "wowclassic.exe" => Some("Blizzard Warden (World of Warcraft)"),
         "valorant.exe" | "valorant-win64-shipping.exe" => Some("Riot Vanguard"),
         "leagueclient.exe" | "league of legends.exe" => Some("Riot Vanguard"),
@@ -974,87 +789,188 @@ fn is_unlocker_dir(p: &Path) -> bool {
         .is_some_and(|n| n.eq_ignore_ascii_case(UNLOCKER_DIR))
 }
 
-/// True if the game ships its own DLSS.
-///
-/// Signals, any one is enough: an `nvngx_dlss.dll` under the exe's folder (depth <= 4)
-/// that this tool did not place (no sidecar marker next to it), or Streamline /
-/// frame-generation / ray-reconstruction runtimes (`sl.*.dll`, `nvngx_dlssg.dll`,
-/// `nvngx_dlssd.dll`) which only a DLSS-integrated game ships.
-pub fn game_ships_dlss(game_dir: &Path) -> bool {
-    fn walk(d: &Path, depth: u8) -> bool {
-        let Ok(rd) = fs::read_dir(d) else {
-            return false;
-        };
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.is_file() {
-                let n = p
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
-                if n == DLSS_DLL && !p.with_file_name(DLSS_MARKER).is_file() {
-                    return true;
+pub const MFG: &str = "renodx-mfgunlock.addon64";
+pub const ADDON: &str = "reflex2warp.addon64";
+pub const HELPER: &str = "reflex2warp_input.exe";
+pub const LATEWARP: &str = "nvngx_latewarp.dll";
+pub const MANIFEST: &str = ".reflex2oneclick.json";
+
+/// Collect actual SR locations. Streamline and FG alone cannot locate Latewarp.
+fn dlss_dirs(dir: &Path) -> Vec<PathBuf> {
+    fn walk(d: &Path, depth: u8, found: &mut Vec<PathBuf>) {
+        if is_unlocker_dir(d) || d.is_symlink() {
+            return;
+        }
+        let dll = d.join(DLSS_DLL);
+        if dll.is_file() && !d.join(DLSS_MARKER).exists() && exe_bitness(&dll).ok() == Some(64) {
+            found.push(d.to_owned());
+        }
+        if depth == 0 || huge_dir(d) {
+            return;
+        }
+        if let Ok(entries) = fs::read_dir(d) {
+            for e in entries.flatten() {
+                if e.file_type().is_ok_and(|t| t.is_dir()) {
+                    walk(&e.path(), depth - 1, found);
                 }
-                // A frame-generation runtime this tool placed for the AIO is
-                // not the game's either.
-                if (n == DLSSG_DLL && !p.with_file_name(DLSSG_MARKER).is_file())
-                    || n == "nvngx_dlssd.dll"
-                    || (n.starts_with("sl.") && n.ends_with(".dll"))
-                {
-                    return true;
-                }
-            } else if depth > 0
-                && p.is_dir()
-                && !is_unlocker_dir(&p)
-                && !huge_dir(&p)
-                && walk(&p, depth - 1)
-            {
-                return true;
             }
         }
-        false
     }
-    if walk(game_dir, 4) {
-        return true;
-    }
-    // Unreal game with the exe at the project root (a Game Pass launch stub):
-    // the plugins sit at Engine\Plugins\<Plugin>\Binaries\ThirdParty\Win64,
-    // deeper than the scan above reaches.
-    if walk(&game_dir.join("Engine").join("Plugins"), 7) {
-        return true;
-    }
-    // Unreal game whose exe sits a few folders below the root that holds
-    // Engine\Plugins (Phantom Blade Zero: <root>\platform\steam\PBZ.exe).
-    if game_dir
-        .ancestors()
-        .skip(1)
-        .take(3)
-        .any(|a| walk(&a.join("Engine").join("Plugins"), 7))
-    {
-        return true;
-    }
-    // Unreal: exe in <Project>/Binaries/Win64, DLSS in
-    // <Project>/Plugins/NVIDIA/DLSS/Binaries/ThirdParty/Win64 (or Engine/Plugins/...).
-    let unreal_root = game_dir
-        .parent()
-        .filter(|b| {
-            b.file_name()
-                .is_some_and(|n| n.eq_ignore_ascii_case("binaries"))
-        })
-        .and_then(Path::parent);
-    match unreal_root {
-        Some(proj) => {
-            walk(&proj.join("Plugins"), 7)
-                || proj
-                    .parent()
-                    .is_some_and(|root| walk(&root.join("Engine").join("Plugins"), 7))
+    let mut found = Vec::new();
+    walk(dir, 4, &mut found);
+    for root in dir.ancestors().take(4) {
+        walk(&root.join("Engine").join("Plugins"), 8, &mut found);
+        if root == dir || root.join("Binaries").is_dir() {
+            walk(&root.join("Plugins"), 8, &mut found);
         }
-        None => false,
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
+#[derive(Clone, Debug)]
+pub struct GameStatus {
+    pub exe: PathBuf,
+    pub bitness: u8,
+    pub api: Api,
+    pub gpu: Option<(gpu::Gpu, gpu::Tier)>,
+    pub dlss_dirs: Vec<PathBuf>,
+    pub dlss: Option<PathBuf>,
+    pub reshade: bool,
+    pub addon: bool,
+    pub mfg: bool,
+    pub mfg_ini: bool,
+    pub(crate) manifest: crate::installer::Manifest,
+    pub helper: bool,
+    pub latewarp: bool,
+    pub installed: bool,
+    pub problems: Vec<String>,
+}
+
+impl GameStatus {
+    pub fn game_dir(&self) -> &Path {
+        self.exe.parent().unwrap()
+    }
+    pub fn managed_mod(&self) -> bool {
+        self.installed && (self.addon || self.mfg || self.helper || self.latewarp)
+    }
+    pub fn complete(&self) -> bool {
+        self.reshade && self.latewarp && (self.mfg ^ (self.addon && self.helper))
     }
 }
 
-/// Unreal-style layout: `…/Binaries/Win64` or a `-Shipping.exe` next to UE folders.
+pub fn inspect(exe: &Path) -> Result<GameStatus> {
+    inspect_with(exe, None, false)
+}
+
+pub fn inspect_with(
+    exe: &Path,
+    preferred: Option<&Path>,
+    confirm_dx12: bool,
+) -> Result<GameStatus> {
+    let dir = exe.parent().context("Select a game executable")?;
+    let bitness = exe_bitness(exe)?;
+    let api = detect_api(exe);
+    let gpu = gpu::best();
+    let mut problems = vec![];
+    if !exe
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("exe") || x.eq_ignore_ascii_case("bin"))
+        || exe
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case(HELPER))
+    {
+        bail!("Select the game's executable.");
+    }
+    if bitness != 64 {
+        problems.push("Reflex2Warp requires a 64-bit game.".into());
+    }
+    if gpu.as_ref().is_some_and(|(_, tier)| !tier.can_run()) {
+        problems.push("Frame Warp requires a GeForce RTX GPU.".into());
+    }
+    if api != Api::Dx12 && !(confirm_dx12 && api == Api::Unknown) {
+        problems.push(format!(
+            "Detected {}. Run the game in DirectX 12 mode with DLSS Super Resolution enabled.",
+            api.label()
+        ));
+    }
+    let mut root = dir;
+    if let Some(bin) = dir.parent().filter(|p| p.ends_with("Binaries")) {
+        root = bin.parent().unwrap_or(dir);
+        if let Some(parent) = root.parent().filter(|p| p.join("Engine").is_dir()) {
+            root = parent;
+        }
+    }
+    if let Some(ac) = known_anticheat_exe(exe)
+        .or_else(|| detect_anticheat(dir))
+        .or_else(|| {
+            if root != dir {
+                detect_anticheat(root)
+            } else {
+                None
+            }
+        })
+    {
+        problems.push(format!(
+            "{ac} detected. Frame Warp is for offline single-player games only."
+        ));
+    }
+    let dlss_dirs = dlss_dirs(dir);
+    // Setup uses this snapshot for display. Writes recheck the manifest under the installer lock.
+    let manifest = crate::installer::read_manifest(dir).unwrap_or_default();
+    let dlss = preferred
+        .or(manifest.saved_dir())
+        .filter(|p| dlss_dirs.iter().any(|d| d == p))
+        .map(Path::to_owned)
+        .or_else(|| (dlss_dirs.len() == 1).then(|| dlss_dirs[0].clone()));
+    if dlss_dirs.is_empty() {
+        problems.push("No native 64-bit nvngx_dlss.dll found in this game.".into());
+    } else if dlss.is_none() {
+        problems.push("Choose the DLSS folder used by the game.".into());
+    }
+    let proxy = dir.join(RESHADE_PROXY);
+    let reshade = is_reshade_dll(&proxy) && exe_bitness(&proxy).ok() == Some(64);
+    if proxy.exists() && !reshade {
+        problems.push(
+            "Another dxgi.dll occupies the ReShade slot. Check the existing mod loader.".into(),
+        );
+    }
+    let installed = dir.join(MANIFEST).is_file();
+    if dir.join("FrameWarp.addon64").exists() {
+        problems.push("Another Frame Warp add-on is already installed. Use only one Frame Warp implementation.".into());
+    }
+    let addon = dir.join(ADDON).is_file();
+    let mfg = dir.join(MFG).is_file();
+    if addon && mfg {
+        problems.push("Two Frame Warp add-ons are active. Disable the external copy first.".into());
+    }
+    let helper = dir.join(HELPER).is_file();
+    // A missing add-on still needs the runtime location of the last installed mod.
+    let latewarp = if manifest.backend(addon, mfg) == crate::releases::Backend::Mfg {
+        dir.join(LATEWARP).is_file()
+    } else {
+        dlss.as_ref().is_some_and(|p| p.join(LATEWARP).is_file())
+    };
+    Ok(GameStatus {
+        exe: exe.to_owned(),
+        bitness,
+        api,
+        gpu,
+        dlss_dirs,
+        dlss,
+        reshade,
+        addon,
+        mfg,
+        mfg_ini: dir.join("MFGAdaUnlock.ini").is_file(),
+        manifest,
+        helper,
+        latewarp,
+        installed,
+        problems,
+    })
+}
+
 pub fn unreal_likely(exe: &Path, game_dir: &Path) -> bool {
     let stem = exe
         .file_stem()
@@ -1170,323 +1086,6 @@ pub fn rt_likely(game_dir: &Path) -> bool {
     }
     false
 }
-
-#[derive(Debug, Clone)]
-pub struct GameStatus {
-    pub mode: Mode,
-    pub api: Api,
-    pub bridge: bool,
-    pub opti: bool,
-    pub gpu: Option<(gpu::Gpu, gpu::Tier)>,
-    pub exe: PathBuf,
-    pub bitness: u8,
-    pub reshade: bool,
-    pub headers: bool,
-    pub feeder: bool,
-    pub lumenite: bool,
-    pub dlss5_addon: bool,
-    /// ShortFuse's add-on (`renodx-dlss.addon64`) is beside the game.
-    pub sf: bool,
-    pub dlssnr: bool,
-    pub dlss: bool,
-    /// What the folder scan said, before any override.
-    pub mode_detected: Mode,
-    /// What the import table said, before any `--api` override.
-    pub api_detected: Api,
-    /// 32-bit only: `host64\dlss5-feed-host64.exe` and a 64-bit ReShade beside it.
-    pub host_exe: bool,
-    pub host_reshade: bool,
-    /// A 64-bit game on the Feeder's helper mode: the in-game half is
-    /// `dlss5-feed-helper.addon64` and the rest lives in `host64\`, as for a
-    /// 32-bit game. A 64-bit DirectX 10 game with no DLSS of its own, or a game
-    /// that already carries the helper add-on.
-    pub helper: bool,
-    /// Capcom RE Engine (needs REFramework before ReShade will run).
-    pub re_engine: bool,
-    pub reframework: bool,
-    /// matiasLombo's neural-upstream add-on is in the folder.
-    pub upstream: bool,
-    /// kibblerz's standalone AIO add-on is in the folder.
-    pub aio: bool,
-    /// Universal RTXMFG alone: no ReShade, no DLSS 5 (the "MFG only" setup).
-    pub rtxmfg: bool,
-    /// Universal RTXMFG placed beside a DLSS 5 setup (its own proxy name).
-    pub rtxmfg_with: bool,
-    /// RTX Encore (frame generation and its own Neural Rendering) placed by
-    /// this tool: the whole setup is that one DLL and the NVIDIA model.
-    pub encore: bool,
-    /// The RTX 40 multi-frame-generation add-on is already beside the game.
-    pub mfg: bool,
-    /// ...and it is the only thing this tool put there besides ReShade: no
-    /// neural consumer, no Feeder, no RTXMFG (the "MFG add-on only" setup).
-    pub mfg_only: bool,
-    /// Unreal-style layout / Shipping exe (heuristic).
-    pub unreal_likely: bool,
-    /// UnityPlayer.dll present (heuristic).
-    pub unity_likely: bool,
-    /// RT / DLSS-D / raytracing markers on disk (heuristic — not live DXR state).
-    pub rt_likely: bool,
-    /// RenoDX game mod this tool installed, from its manifest.
-    pub renodx_mod: Option<String>,
-    /// Other RenoDX game mods found in the folder (not ours, not the DLSS 5 add-on).
-    pub foreign_renodx: Vec<String>,
-    /// Anti-cheat found (files or exe name), whether or not the refusal is overridden.
-    pub anticheat: Option<&'static str>,
-    pub problems: Vec<String>,
-}
-
-/// A blank status for tests, so a test can say only the fields it cares about.
-#[cfg(test)]
-pub(crate) fn stub_status(mode: Mode, api: Api) -> GameStatus {
-    GameStatus {
-        mode,
-        api,
-        bridge: false,
-        opti: false,
-        gpu: Some((
-            gpu::Gpu {
-                name: "NVIDIA GeForce RTX 4060".into(),
-                vendor: "NVIDIA".into(),
-            },
-            gpu::Tier::Rtx40,
-        )),
-        exe: PathBuf::from(r"C:\g\game.exe"),
-        bitness: 64,
-        reshade: false,
-        headers: false,
-        feeder: false,
-        lumenite: false,
-        dlss5_addon: false,
-        sf: false,
-        dlssnr: false,
-        dlss: false,
-        mode_detected: mode,
-        api_detected: api,
-        host_exe: false,
-        host_reshade: false,
-        helper: false,
-        re_engine: false,
-        reframework: false,
-        upstream: false,
-        aio: false,
-        rtxmfg: false,
-        rtxmfg_with: false,
-        encore: false,
-        mfg: false,
-        mfg_only: false,
-        unreal_likely: false,
-        unity_likely: false,
-        rt_likely: false,
-        renodx_mod: None,
-        foreign_renodx: vec![],
-        anticheat: None,
-        problems: vec![],
-    }
-}
-
-pub const IGNORE_ANTICHEAT_ENV: &str = "DLSS5ONECLICK_IGNORE_ANTICHEAT";
-
-/// Epic's own switch: with this set, every game that uses Easy Anti-Cheat on
-/// Epic Online Services starts with a null anti-cheat client, so nothing
-/// polices the DLLs it loads. Gears of War: E-Day works with ReShade where it is
-/// set and fails to start (0xc000007b) where it is not.
-pub const EAC_NULL_CLIENT_ENV: &str = "EOS_USE_ANTICHEATCLIENTNULL";
-
-/// True when `ac` is Easy Anti-Cheat and the null-client variable is set.
-fn eac_switched_off(ac: &str, var: Option<&std::ffi::OsStr>) -> bool {
-    ac == "Easy Anti-Cheat" && var.is_some_and(|v| !v.is_empty() && v != "0")
-}
-/// `feeder` or `native`: override the DLSS detection (a stray `nvngx_dlss.dll`
-/// makes a game without DLSS look native; some games load DLSS from elsewhere).
-pub const MODE_ENV: &str = "DLSS5ONECLICK_MODE";
-
-pub fn mode_override() -> Option<Mode> {
-    match std::env::var(MODE_ENV).ok()?.to_ascii_lowercase().as_str() {
-        "feeder" | "nodlss" | "no-dlss" => Some(Mode::Feeder),
-        "native" | "dlss" => Some(Mode::Native),
-        _ => None,
-    }
-}
-
-/// GUI dropdown / `--mode=`: same switch as the environment variable.
-pub fn set_mode_override(m: Option<Mode>) {
-    match m {
-        Some(Mode::Feeder) => std::env::set_var(MODE_ENV, "feeder"),
-        Some(Mode::Native) => std::env::set_var(MODE_ENV, "native"),
-        None => std::env::remove_var(MODE_ENV),
-    }
-}
-
-/// `dx11` or `dx12`: override the graphics-API detection. Detection reads
-/// the import table and the engine DLLs beside the exe, and says "unknown,
-/// assuming DX12" when neither speaks; a wrong answer picks the wrong route
-/// (the DX11 bridge, the D3D12-only frame-generation gate).
-pub const API_ENV: &str = "DLSS5ONECLICK_API";
-
-pub fn api_override() -> Option<Api> {
-    match std::env::var(API_ENV).ok()?.to_ascii_lowercase().as_str() {
-        "dx11" | "d3d11" => Some(Api::Dx11),
-        "dx12" | "d3d12" => Some(Api::Dx12),
-        _ => None,
-    }
-}
-
-/// GUI dropdown / `--api=`: same switch as the environment variable.
-pub fn set_api_override(a: Option<Api>) {
-    match a {
-        Some(Api::Dx11) => std::env::set_var(API_ENV, "dx11"),
-        Some(Api::Dx12) => std::env::set_var(API_ENV, "dx12"),
-        _ => std::env::remove_var(API_ENV),
-    }
-}
-
-pub fn ignore_anticheat() -> bool {
-    std::env::var_os(IGNORE_ANTICHEAT_ENV).is_some()
-}
-
-/// Override for the GPU check. Named here rather than spelled out at each use
-/// so the GUI tick and the environment variable cannot drift apart (#3).
-pub const SKIP_GPU_CHECK_ENV: &str = "DLSS5ONECLICK_SKIP_GPU_CHECK";
-
-pub fn skip_gpu_check() -> bool {
-    std::env::var_os(SKIP_GPU_CHECK_ENV).is_some()
-}
-
-/// GUI checkbox: same switch as the environment variable. A GUI user cannot
-/// set an env var for an already-running window, which left the refusal
-/// naming a fix they could not reach (#3).
-pub fn set_skip_gpu_check(on: bool) {
-    if on {
-        std::env::set_var(SKIP_GPU_CHECK_ENV, "1");
-    } else {
-        std::env::remove_var(SKIP_GPU_CHECK_ENV);
-    }
-}
-
-/// GUI checkbox / `--ignore-anticheat`: same switch as the environment variable.
-pub fn set_ignore_anticheat(on: bool) {
-    if on {
-        std::env::set_var(IGNORE_ANTICHEAT_ENV, "1");
-    } else {
-        std::env::remove_var(IGNORE_ANTICHEAT_ENV);
-    }
-}
-
-impl GameStatus {
-    pub fn game_dir(&self) -> &Path {
-        self.exe.parent().expect("exe has a parent")
-    }
-    /// Why the ReShade engine cannot reach this game, when that is the case.
-    /// A Vulkan game has no `dxgi.dll` to hook, so ReShade must be installed as
-    /// a Vulkan layer by its own setup -- but OptiScaler reaches Vulkan games
-    /// perfectly well, so this refuses one engine, not the game (#46,
-    /// Indiana Jones and the Great Circle, which worked until 0.11.8).
-    pub fn reshade_engine_problem(&self) -> Option<String> {
-        (self.api == Api::Vulkan).then(|| {
-            "This is a Vulkan game, so the ReShade engine cannot reach it: ReShade hooks \
-             Vulkan through a registered layer, not through the dxgi.dll installed beside \
-             the exe, and nothing here would ever load. Use the OptiScaler engine, which \
-             does cover Vulkan. To use ReShade anyway, run its own setup, point it at this \
-             exe and choose Vulkan, then follow DLSS5-Feeder's Vulkan instructions."
-                .to_owned()
-        })
-    }
-
-    pub fn is32(&self) -> bool {
-        self.bitness == 32
-    }
-    /// The layout with a `host64\` helper folder: a 32-bit game, or a 64-bit one
-    /// on the Feeder's helper mode.
-    pub fn uses_host(&self) -> bool {
-        self.is32() || self.helper
-    }
-    /// The Feeder's in-game add-on for this game.
-    pub fn feeder_addon(&self) -> &'static str {
-        if self.is32() {
-            FEEDER_ADDON32
-        } else if self.helper {
-            FEEDER_HELPER_ADDON
-        } else {
-            FEEDER_ADDON
-        }
-    }
-    /// DX9 without dgVoodoo2 yet: Install will download it into the game folder.
-    pub fn needs_dgvoodoo(&self) -> bool {
-        self.api == Api::Dx9 && !is_dgvoodoo(self.game_dir())
-    }
-    /// Where the DLSS 5 add-on and the NVIDIA DLLs live: beside the exe for a
-    /// 64-bit game, in `host64\` for a 32-bit one.
-    pub fn consumer_dir(&self) -> PathBuf {
-        if self.uses_host() {
-            self.game_dir().join(HOST_DIR)
-        } else {
-            self.game_dir().to_path_buf()
-        }
-    }
-    /// A Direct3D 11 game with its own DLSS: the one kind that has a bridge step.
-    pub fn dx11_native(&self) -> bool {
-        self.mode == Mode::Native && self.api == Api::Dx11
-    }
-    /// The DLSS 5 add-on this tool placed is an 8.x build. Those carry their own
-    /// Direct3D 11 bridge and, when another project's bridge is loaded, switch
-    /// to serving only that tool's D3D12 calls: the game's own DLSS gets no NR.
-    pub fn dlss5_own_bridge(&self) -> bool {
-        fs::read_to_string(self.consumer_dir().join(DLSS5_ADDON_MARKER))
-            .is_ok_and(|t| crate::installer::dlss5_has_fast_settings(t.trim()))
-    }
-    pub fn needs_bridge(&self) -> bool {
-        self.dx11_native() && !self.dlss5_own_bridge()
-    }
-    /// The best GPU is a Radeon RX 7000 / 9000. AMDNR's build carries its own
-    /// network there, so NVIDIA's model DLL is not part of a finished setup.
-    pub fn amd(&self) -> bool {
-        self.gpu.as_ref().is_some_and(|(_, t)| *t == gpu::Tier::Amd)
-    }
-    pub fn complete(&self) -> bool {
-        // The AIO is its own consumer on either kind of game: ReShade, the
-        // add-on, the model, and NVIDIA's DLSS runtime beside it.
-        if self.aio && !self.opti {
-            return self.reshade && self.dlssnr && self.dlss;
-        }
-        // Nothing else belongs to this setup: the one DLL is all of it.
-        if self.rtxmfg {
-            return true;
-        }
-        // RTX Encore: its DLL, and NVIDIA's model beside it for Neural Rendering.
-        if self.encore {
-            return self.dlssnr;
-        }
-        // ReShade and the one add-on.
-        if self.mfg_only {
-            return self.reshade;
-        }
-        match self.mode {
-            Mode::Feeder => {
-                self.reshade
-                    && self.headers
-                    && self.feeder
-                    && self.lumenite
-                    && self.dlss5_addon
-                    && self.dlssnr
-                    && self.dlss
-                    && (!self.uses_host() || (self.host_exe && self.host_reshade))
-            }
-            Mode::Native => {
-                // Any neural consumer counts: the RenoDX DLSS 5 add-on,
-                // ShortFuse's, or the experimental Neural Upstream one. Only
-                // the DLSS 5 add-on needs the bridge in a DX11 game; ShortFuse's
-                // hooks D3D11's NGX calls itself.
-                (self.opti && (self.dlssnr || self.amd()))
-                    || (self.reshade && self.sf && self.dlssnr)
-                    || (self.reshade
-                        && (self.dlss5_addon || self.upstream)
-                        && self.dlssnr
-                        && (!self.needs_bridge() || self.bridge))
-            }
-        }
-    }
-}
-
 /// The `Content` folder of a Game Pass / Microsoft Store install: the one with
 /// `MicrosoftGame.config`, at the exe's folder or a few levels up.
 pub fn game_pass_content_dir(d: &Path) -> Option<PathBuf> {
@@ -1498,228 +1097,18 @@ pub fn game_pass_content_dir(d: &Path) -> Option<PathBuf> {
 
 /// What to tell the user about a Game Pass copy Windows has locked.
 fn game_pass_locked_message(content: &Path) -> String {
-    let native = if game_pass_ships_dlss(content) {
-        "The game itself ships DLSS (nvngx_dlss.dll is in its folder), so it supports DLSS natively; only this install cannot be modified."
-    } else {
-        "No nvngx_dlss.dll anywhere in its folder, so this game has no DLSS of its own either."
-    };
     format!(
-        "Game Pass / Microsoft Store copy ({}): Windows protects this install — the \
-         executable is locked or the folder refuses writes — so DLSS 5 cannot be \
-         installed on this copy. Some Store games are installed unprotected and work; \
-         this one is not. The same game from Steam, Epic or GOG works. {native}",
+        "Windows protects the Game Pass folder {}",
         content.display()
     )
 }
-
-/// Whether a file can be created in `d`: the one test that separates a
-/// protected Store install from one that takes mods.
 fn dir_writable(d: &Path) -> bool {
-    let probe = d.join(".dlss5oneclick-write-probe");
-    let ok = fs::write(&probe, b"").is_ok();
-    let _ = fs::remove_file(&probe);
-    ok
-}
-
-/// Whether a Game Pass install ships NVIDIA's DLSS runtime anywhere under its
-/// `Content` folder. The exe itself may be unreadable, but the DLLs are not.
-fn game_pass_ships_dlss(content: &Path) -> bool {
-    fn walk(d: &Path, depth: u8) -> bool {
-        let Ok(rd) = fs::read_dir(d) else {
-            return false;
-        };
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.is_file() {
-                if p.file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.eq_ignore_ascii_case(DLSS_DLL))
-                {
-                    return true;
-                }
-            } else if depth > 0 && p.is_dir() && !huge_dir(&p) && walk(&p, depth - 1) {
-                return true;
-            }
-        }
-        false
-    }
-    walk(content, 4)
-}
-
-pub fn inspect(exe: &Path) -> Result<GameStatus> {
-    if !exe.is_file() {
-        bail!("game executable not found: {}", exe.display());
-    }
-    let d = exe.parent().context("exe has no parent directory")?;
-    // Game Pass installs are protected: the real exe is often unreadable, the
-    // folder refuses writes, and a dxgi.dll beside a packaged exe is never
-    // loaded. Every one of them read as "no DLSS, Feeder path" here, because
-    // what the scan finds is gamelaunchhelper.exe, a stub with nothing in it.
-    // A Game Pass / Store install is protected only sometimes. 0.13.16 refused
-    // every folder with a MicrosoftGame.config, which took out installs that
-    // had worked for their owners (Batman: Arkham Knight, Doom, Forza — #107;
-    // Watch Dogs via Game Pass in #62) and the Steam copy of Forza Horizon 6,
-    // which ships that file too (#106). What decides it is whether the folder
-    // takes a write and the exe can be read, so that is what is checked.
-    if let Some(content) = game_pass_content_dir(d) {
-        let locked = fs::File::open(exe).is_err() || !dir_writable(d);
-        if locked {
-            bail!("{}", game_pass_locked_message(&content));
-        }
-    }
-    let bitness = exe_bitness(exe)?;
-    let shaders = d.join("reshade-shaders").join("Shaders");
-    let textures = d.join("reshade-shaders").join("Textures");
-    let mut problems = Vec::new();
-    let anticheat = detect_anticheat(d)
-        .or_else(|| known_anticheat_exe(exe))
-        .filter(|ac| !eac_switched_off(ac, std::env::var_os(EAC_NULL_CLIENT_ENV).as_deref()));
-    if let Some(ac) = anticheat {
-        if !ignore_anticheat() {
-            let hint = if ac == "Easy Anti-Cheat" {
-                format!(
-                    " Easy Anti-Cheat can be switched off for single-player: set the Windows user variable {EAC_NULL_CLIENT_ENV}=1, restart the game launcher, and open this again. Never go online with it off."
-                )
-            } else {
-                String::new()
-            };
-            problems.push(format!(
-                "{ac} anti-cheat found in this game. ReShade add-on injection is what it detects: kick at best, ban at worst. Refused.{hint}"
-            ));
-        }
-    }
-    let gpu = gpu::best();
-    let skip_gpu = skip_gpu_check();
-    if let Some((g, t)) = &gpu {
-        if !t.can_run() && !skip_gpu {
-            problems.push(format!(
-                "GPU is {} ({}): the DLSS 5 model runs on NVIDIA RTX only (it needs tensor cores and NGX). \
-                 Misdetected, or running through Remote Desktop? Tick the box below, or set {}=1.",
-                g.name,
-                t.label(),
-                SKIP_GPU_CHECK_ENV
-            ));
-        }
-    }
-    // A d3d9.dll is usually a wrapper this tool cannot work behind — except
-    // dgVoodoo2, which is exactly how a D3D9 game reaches D3D11 and then the
-    // Feeder (verified working on Dead or Alive 5 Last Round, #17).
-    if d.join("d3d9.dll").is_file() && !d.join(RESHADE_PROXY).is_file() && !is_dgvoodoo(d) {
-        problems.push(
-            "A d3d9.dll proxy is present that is not dgVoodoo2. DirectX 9 itself is not a dead              end -- DLSS 5 needs a D3D11/12 device, and dgVoodoo2 provides one, which is how a              D3D9 game can work here (#17, #37) -- but this tool cannot install behind another              wrapper. Replace it with dgVoodoo 2.87.5 (MS\\x86 or MS\\x64\\D3D9.dll plus              dgVoodoo.conf, OutputAPI = d3d11_fl11_0, VRAM >= 4096) and run Install again."
-                .into(),
-        );
-    }
-    let api_detected = detect_api(exe);
-    let api = api_override().unwrap_or(api_detected);
-    // Plain D3D9 (Gothic 3, Aion, etc.): ReShade is dxgi.dll here, which a
-    // D3D9 process never loads. Install adds official dgVoodoo 2.87.5 so DX9
-    // is not a hard refuse. A foreign non-dgVoodoo d3d9.dll still blocks above.
-    let is32 = bitness == 32;
-    if is32 && api == Api::Dx12 {
-        problems.push(
-            "32-bit game on Direct3D 12: DLSS5-Feeder's 32-bit add-on covers Direct3D 9 (through dgVoodoo2), 10 and 11, but not 12."
-                .into(),
-        );
-    }
-    let mode_detected = if !is32 && game_ships_dlss(d) {
-        Mode::Native
-    } else {
-        Mode::Feeder
-    };
-    let mode = if is32 {
-        Mode::Feeder
-    } else {
-        mode_override().unwrap_or(mode_detected)
-    };
-    // A 64-bit DirectX 10 game with no DLSS of its own: the Feeder's normal
-    // 64-bit add-on has no Direct3D 10 backend, so it goes on the helper mode.
-    // A folder that already carries the helper add-on stays on it.
-    let helper = !is32
-        && mode == Mode::Feeder
-        && (api == Api::Dx10 || d.join(FEEDER_HELPER_ADDON).is_file());
-    // 32-bit: NGX is 64-bit only, so the game can never carry its own DLSS;
-    // everything 64-bit goes to host64\ and the Feeder's addon32 sits in-game.
-    // The helper mode lays out the same way with its own in-game add-on.
-    let host = is32 || helper;
-    let cdir = if host {
-        d.join(HOST_DIR)
-    } else {
-        d.to_path_buf()
-    };
-    let feeder_addon = if is32 {
-        FEEDER_ADDON32
-    } else if helper {
-        FEEDER_HELPER_ADDON
-    } else {
-        FEEDER_ADDON
-    };
-    let feeder = d.join(feeder_addon).is_file() && shaders.join(FEEDER_FX).is_file();
-    let renodx_mod = fs::read_to_string(d.join(RENODX_MANIFEST))
-        .ok()
-        .map(|s| s.trim().to_owned())
-        .filter(|n| !n.is_empty() && d.join(n).is_file());
-    Ok(GameStatus {
-        mode,
-        api,
-        bridge: d.join(BRIDGE_ADDON).is_file() || d.join("dlss5-dx11-bridge.addon64").is_file(),
-        opti: d.join(OPTI_MANIFEST).is_file(),
-        upstream: d.join(UPSTREAM_ADDON).is_file(),
-        aio: d.join(AIO_ADDON).is_file(),
-        rtxmfg: rtxmfg_marker(d).is_some_and(|(_, with)| !with),
-        rtxmfg_with: rtxmfg_marker(d).is_some_and(|(_, with)| with),
-        encore: encore_proxy(d).is_some(),
-        mfg: d.join(MFG_ADDON).is_file(),
-        mfg_only: d.join(MFG_ADDON).is_file()
-            && ![
-                FEEDER_ADDON,
-                FEEDER_ADDON32,
-                FEEDER_HELPER_ADDON,
-                DLSS5_ADDON,
-                SF_ADDON,
-                UPSTREAM_ADDON,
-                AIO_ADDON,
-                OPTI_MANIFEST,
-                RTXMFG_MARKER,
-            ]
-            .iter()
-            .any(|f| d.join(f).is_file()),
-        gpu,
-        exe: exe.to_path_buf(),
-        bitness,
-        // RTXMFG's DLL carries ReShade's name inside it, so a proxy this tool
-        // placed from that release is not a ReShade.
-        reshade: !d.join(OPTI_MANIFEST).is_file()
-            && rtxmfg_proxy(d).as_deref() != Some(RESHADE_PROXY)
-            && encore_proxy(d).as_deref() != Some(RESHADE_PROXY)
-            && is_reshade_dll(&d.join(RESHADE_PROXY)),
-        headers: RESHADE_HEADERS.iter().all(|h| shaders.join(h).is_file()),
-        feeder,
-        lumenite: shaders.join(LUMENITE_KERNEL_FX).is_file()
-            && textures.join(LUMENITE_BLUENOISE).is_file(),
-        dlss5_addon: cdir.join(DLSS5_ADDON).is_file(),
-        sf: cdir.join(SF_ADDON).is_file(),
-        dlssnr: cdir.join(DLSSNR_DLL).is_file(),
-        dlss: cdir.join(DLSS_DLL).is_file(),
-        mode_detected,
-        api_detected,
-        host_exe: host && cdir.join(HOST_EXE).is_file(),
-        host_reshade: host && is_reshade_dll(&cdir.join(RESHADE_PROXY)),
-        helper,
-        re_engine: d.join(RE_ENGINE_PAK).is_file(),
-        reframework: is_reframework_dll(&d.join(REFRAMEWORK_DLL)),
-        unreal_likely: unreal_likely(exe, d),
-        unity_likely: unity_likely(d),
-        rt_likely: rt_likely(d),
-        renodx_mod: renodx_mod.clone(),
-        foreign_renodx: crate::renodx::foreign_mods(d, renodx_mod.as_deref()),
-        anticheat,
-        problems,
-    })
+    tempfile::NamedTempFile::new_in(d).is_ok()
 }
 
 /// Helper/launcher executables that are never the game.
-const NOT_GAME: [&str; 18] = [
+const NOT_GAME: [&str; 19] = [
+    "reflex2warp_input",
     "unitycrashhandler",
     "unrealcefsubprocess",
     "crashreportclient",
@@ -1759,12 +1148,8 @@ fn norm(s: &str) -> String {
 
 /// Candidate game executables in `dir`, best first.
 ///
-/// Looks in the folder itself and in any `*/Binaries/Win64/` (Unreal layout,
-/// where ReShade must sit next to the `-Shipping.exe`, not the root launcher).
-/// Prefers 64-bit PEs, drops known helpers, then ranks: Unreal shipping
-/// exe > name matches the folder name > larger file. A folder with no 64-bit
-/// game at all falls back to its 32-bit exes, which the feeder drives through
-/// its host64 helper (Max Payne, #17).
+/// Prefer 64-bit games and Unreal shipping executables over launchers.
+/// Keep 32-bit candidates as a fallback so Setup can explain why they are unsupported.
 pub fn find_game_exes(dir: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = Vec::new();
     let mut push_dir = |d: &Path| {
@@ -1811,11 +1196,7 @@ pub fn find_game_exes(dir: &Path) -> Vec<PathBuf> {
                 | "commonredist"
                 | "redist"
                 | "redistributables"
-                // Our own 32-bit helper lives here. It is a 64-bit PE, so the
-                // "prefer 64-bit" rule ranked it above the real 32-bit game and
-                // the next Install treated the game as 64-bit — writing a
-                // 64-bit ReShade into a 32-bit game's folder, which the game
-                // cannot load, so the Home key did nothing (#69).
+                // DLSS5oneclick's 64-bit helper would outrank a 32-bit game.
                 | HOST_DIR
         ) || n.ends_with("_data")
     };
@@ -1928,10 +1309,7 @@ fn resolve_target_with(
                 // A Game Pass folder whose real exe is locked has nothing
                 // readable but the launch stub, which is skipped as a game.
                 if let Some(content) = game_pass_content_dir(input) {
-                    // But where the folder takes writes (Microsoft Flight
-                    // Simulator 2024 from the Store, whose DLSS 5 install from
-                    // before 0.14.11 loaded in game), the stub is still the exe
-                    // to install beside, as it was before the stub was skipped.
+                    // Only use the launch stub if its directory accepts the proxy DLL.
                     for dir in [input, content.as_path()] {
                         let stub = dir.join("gamelaunchhelper.exe");
                         if stub.is_file() && writable(dir) {
@@ -1946,228 +1324,6 @@ fn resolve_target_with(
     }
     bail!("not found: {}", input.display())
 }
-
-/// True when ReShade/Feeder markers sit on a launcher folder but the preferred
-/// Shipping exe's directory has neither — classic wrong-folder Install.
-pub fn install_folder_mismatch(preferred_exe: &Path) -> Option<String> {
-    let ship_dir = preferred_exe.parent()?;
-    let ship_ok = ship_dir.join(RESHADE_PROXY).is_file() || ship_dir.join(FEEDER_ADDON).is_file();
-    if ship_ok {
-        return None;
-    }
-    // Walk up looking for a sibling/parent that has our install but is not ship_dir.
-    let mut cur = ship_dir.parent();
-    for _ in 0..4 {
-        let Some(d) = cur else { break };
-        if (d.join(RESHADE_PROXY).is_file() || d.join(FEEDER_MARKER).is_file()) && d != ship_dir {
-            return Some(format!(
-                "ReShade/Feeder found in {} but not next to {} — Install on the Shipping exe",
-                d.display(),
-                preferred_exe
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("game.exe")
-            ));
-        }
-        cur = d.parent();
-    }
-    None
-}
-
-/// True when EffectSearchPaths point at a missing/empty Shaders folder.
-pub fn shaders_missing(game_dir: &Path) -> bool {
-    let sh = game_dir.join("reshade-shaders").join("Shaders");
-    if !sh.is_dir() {
-        return game_dir.join(RESHADE_PROXY).is_file();
-    }
-    fs::read_dir(&sh)
-        .ok()
-        .map(|rd| {
-            !rd.flatten().any(|e| {
-                e.path()
-                    .extension()
-                    .is_some_and(|x| x.eq_ignore_ascii_case("fx"))
-            })
-        })
-        .unwrap_or(true)
-        && game_dir.join(RESHADE_PROXY).is_file()
-}
-
-/// The file name OptiScaler goes in as: `dxgi.dll` for DirectX, `winmm.dll` for
-/// a Vulkan game, which never loads a `dxgi.dll` from its own folder (#149;
-/// OptiScaler's wiki lists winmm.dll/version.dll for Vulkan-only titles).
-pub fn opti_proxy_name(api: Api) -> &'static str {
-    if api == Api::Vulkan {
-        "winmm.dll"
-    } else {
-        RESHADE_PROXY
-    }
-}
-
-/// The file name RTXMFG goes in as, by graphics API: a DirectX 11/12 game loads
-/// `dxgi.dll` from its folder; a Vulkan game does not, so `version.dll` there.
-/// `None` for the APIs RTXMFG does not cover (it needs Streamline frame
-/// generation, which DirectX 9/10 games do not have).
-pub fn rtxmfg_proxy_name(api: Api) -> Option<&'static str> {
-    match api {
-        Api::Dx11 | Api::Dx12 | Api::Unknown => Some("dxgi.dll"),
-        Api::Vulkan => Some("version.dll"),
-        Api::Dx9 | Api::Dx10 => None,
-    }
-}
-
-/// The names the RTXMFG release says it can be loaded under (its README's list,
-/// less the two Bink names, which need the game's own DLL kept beside them).
-const RTXMFG_NAMES: [&str; 15] = [
-    "version.dll",
-    "dinput8.dll",
-    "winmm.dll",
-    "d3d9.dll",
-    "d3d10.dll",
-    "d3d11.dll",
-    "d3d12.dll",
-    "dxgi.dll",
-    "dsound.dll",
-    "wininet.dll",
-    "winhttp.dll",
-    "xinput1_1.dll",
-    "xinput1_3.dll",
-    "xinput1_4.dll",
-    "xinput9_1_0.dll",
-];
-
-/// The name RTXMFG goes in as for this game: `winmm.dll` for The Witcher 3 on
-/// DirectX (its README asks for that name there, and the hair support needs
-/// it), else the API's default.
-pub fn rtxmfg_proxy_for(exe: &Path, api: Api) -> Option<&'static str> {
-    let base = rtxmfg_proxy_name(api)?;
-    let witcher = exe
-        .file_stem()
-        .is_some_and(|s| s.eq_ignore_ascii_case("witcher3"));
-    Some(if witcher && api != Api::Vulkan {
-        "winmm.dll"
-    } else {
-        base
-    })
-}
-
-/// True for an RTXMFG DLL, whoever placed it and whatever it is called: the
-/// release carries its own name as a wide string.
-pub fn is_rtxmfg_dll(path: &Path) -> bool {
-    let Ok(meta) = fs::metadata(path) else {
-        return false;
-    };
-    if !meta.is_file() || meta.len() < (1 << 20) || meta.len() > (64 << 20) {
-        return false;
-    }
-    let needle: Vec<u8> = "RTXMFG-Universal"
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    fs::read(path).is_ok_and(|b| b.windows(needle.len()).any(|w| w == needle.as_slice()))
-}
-
-/// An RTXMFG DLL already in the game folder under one of its supported names:
-/// one the user placed or renamed, which Install then updates in place instead
-/// of putting a second copy beside it.
-pub fn find_rtxmfg_copy(dir: &Path) -> Option<String> {
-    RTXMFG_NAMES
-        .iter()
-        .find(|n| is_rtxmfg_dll(&dir.join(n)))
-        .map(|n| (*n).to_owned())
-}
-
-/// The name RTXMFG goes in as beside a DLSS 5 setup: ReShade and OptiScaler
-/// hold `dxgi.dll`, so `version.dll` (or `winmm.dll` for The Witcher 3).
-pub fn rtxmfg_side_name(exe: &Path, api: Api) -> Option<&'static str> {
-    let own = rtxmfg_proxy_for(exe, api)?;
-    Some(if own == "dxgi.dll" {
-        "version.dll"
-    } else {
-        own
-    })
-}
-
-/// What this tool recorded for the RTXMFG it placed in `dir`: the proxy file
-/// name (when that file is still there) and whether it sits beside a DLSS 5
-/// setup (a fourth marker line) rather than alone.
-pub fn rtxmfg_marker(dir: &Path) -> Option<(String, bool)> {
-    let text = fs::read_to_string(dir.join(RTXMFG_MARKER)).ok()?;
-    let mut lines = text.lines();
-    let name = lines.nth(1)?.trim().to_owned();
-    let with = lines.nth(1).is_some_and(|l| l.trim() == "with-dlss5");
-    (!name.is_empty() && !name.contains(['/', '\\']) && dir.join(&name).is_file())
-        .then_some((name, with))
-}
-
-/// The RTXMFG proxy this tool placed in `dir`: its marker's second line, when
-/// that file is still there.
-pub fn rtxmfg_proxy(dir: &Path) -> Option<String> {
-    rtxmfg_marker(dir).map(|(name, _)| name)
-}
-
-/// The names RTX Encore's own install notes say to try, in order. `dxgi.dll`
-/// is last because ReShade, OptiScaler and DXVK all want it.
-pub const ENCORE_NAMES: [&str; 4] = ["version.dll", "dinput8.dll", "winmm.dll", "dxgi.dll"];
-
-/// True for an RTX Encore DLL, whoever placed it and whatever it is called: the
-/// release carries its own name as a wide string.
-pub fn is_encore_dll(path: &Path) -> bool {
-    let Ok(meta) = fs::metadata(path) else {
-        return false;
-    };
-    if !meta.is_file() || meta.len() < (1 << 20) || meta.len() > (128 << 20) {
-        return false;
-    }
-    let needle: Vec<u8> = "RTX Encore"
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    fs::read(path).is_ok_and(|b| b.windows(needle.len()).any(|w| w == needle.as_slice()))
-}
-
-/// The RTX Encore proxy this tool placed in `dir`: its marker's second line,
-/// when that file is still there.
-pub fn encore_proxy(dir: &Path) -> Option<String> {
-    let text = fs::read_to_string(dir.join(ENCORE_MARKER)).ok()?;
-    let name = text.lines().nth(1)?.trim().to_owned();
-    (!name.is_empty() && !name.contains(['/', '\\']) && dir.join(&name).is_file()).then_some(name)
-}
-
-/// The first of RTX Encore's names that is free in `dir`, or the one it
-/// already sits under (ours, or any copy of the mod).
-pub fn encore_name_for(dir: &Path) -> Option<&'static str> {
-    if let Some(mine) = encore_proxy(dir) {
-        if let Some(n) = ENCORE_NAMES.iter().find(|n| **n == mine) {
-            return Some(n);
-        }
-    }
-    ENCORE_NAMES
-        .iter()
-        .find(|n| {
-            let p = dir.join(n);
-            !p.is_file() || is_encore_dll(&p)
-        })
-        .copied()
-}
-
-/// Sidecar markers this tool leaves so Install / Update / Remove know the folder.
-pub fn installed_by_tool(dir: &Path) -> bool {
-    [
-        OPTI_MANIFEST,
-        AIO_MANIFEST,
-        RTXMFG_MARKER,
-        RENODX_MANIFEST,
-        REFRAMEWORK_MARKER,
-        DLSS_MARKER,
-        DLSSNR_MARKER,
-        RESHADE_MARKER,
-        FEEDER_MARKER,
-    ]
-    .iter()
-    .any(|m| dir.join(m).is_file())
-}
-
 #[cfg(test)]
 pub mod testutil {
     use super::*;
@@ -2384,52 +1540,6 @@ mod tests {
     }
 
     #[test]
-    fn inspect_empty_and_32bit() {
-        std::env::set_var("DLSS5ONECLICK_SKIP_GPU_CHECK", "1");
-        let t = tempfile::tempdir().unwrap();
-        let st = inspect(&make_pe(&t.path().join("game.exe"), PE_X64)).unwrap();
-        assert_eq!(st.bitness, 64);
-        assert!(
-            !st.reshade
-                && !st.headers
-                && !st.feeder
-                && !st.lumenite
-                && !st.dlss5_addon
-                && !st.dlssnr
-                && !st.dlss
-        );
-        assert!(!st.complete());
-        assert!(st.problems.is_empty());
-
-        let st = inspect(&make_pe(&t.path().join("g32.exe"), PE_X86)).unwrap();
-        assert!(st.is32() && st.mode == Mode::Feeder);
-        assert!(!st.problems.iter().any(|p| p.contains("32-bit")));
-    }
-
-    /// Max Payne is a 32-bit game and has no 64-bit exe at all; picking the
-    /// folder used to find nothing, so it only worked when the exe was chosen
-    /// by hand (#17). The feeder drives 32-bit games through its host64 helper.
-    /// After one install a 32-bit game folder contains host64\dlss5-feed-host64.exe,
-    /// which is a 64-bit PE. The scan ranked it above the real 32-bit game exe,
-    /// so the next Install wrote a 64-bit ReShade into a 32-bit game's folder and
-    /// the game silently stopped loading it (#69).
-    #[test]
-    fn our_own_host_helper_is_never_the_game() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path().join("Grand Theft Auto IV");
-        let host = d.join(HOST_DIR);
-        fs::create_dir_all(&host).unwrap();
-        let game = make_pe(&d.join("GTAIV.exe"), PE_X86);
-        make_pe(&host.join(HOST_EXE), PE_X64);
-
-        let found = find_game_exes(&d);
-        assert_eq!(found, vec![game.clone()], "{found:?}");
-        let (exe, _) = resolve_target(&d).unwrap();
-        assert_eq!(exe, game);
-        assert_eq!(exe_bitness(&exe).unwrap(), 32);
-    }
-
-    #[test]
     fn find_game_exes_falls_back_to_32bit_when_no_64bit_exists() {
         let t = tempfile::tempdir().unwrap();
         let d = t.path().join("Max Payne");
@@ -2540,34 +1650,6 @@ mod tests {
             );
         }
     }
-
-    /// dinput8.dll is a proxy slot, not a product. The RTX 20/30 frame-gen mods
-    /// ship their own, and an RE Engine game with one installed looked like it
-    /// already had REFramework — so Install skipped it, and RE Engine games
-    /// crash under ReShade without it.
-    #[test]
-    fn someone_elses_dinput8_is_not_reframework() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        let dll = d.join(REFRAMEWORK_DLL);
-        assert!(!is_reframework_dll(&dll), "missing file is not REFramework");
-
-        // What the frame-generation proxies look like: nvapi interception, no
-        // mention of REFramework or its author.
-        fs::write(
-            &dll,
-            b"MZ\x00\x00nvapi_QueryInterface\x00sm_75\x00NVAPI_GPU_ARCHITECTURE_AD100\x00",
-        )
-        .unwrap();
-        assert!(
-            !is_reframework_dll(&dll),
-            "a frame-gen proxy is not REFramework"
-        );
-
-        fs::write(&dll, b"MZ\x00\x00REFramework\x00praydog\x00").unwrap();
-        assert!(is_reframework_dll(&dll));
-    }
-
     #[test]
     fn find_game_exes_skips_helpers_and_prefers_folder_name() {
         let t = tempfile::tempdir().unwrap();
@@ -2609,13 +1691,6 @@ mod tests {
         assert_eq!(exe, g.join("GTAIV.exe"));
     }
 
-    /// Satisfactory (Epic): the launcher names FactoryGameEGS.exe in the root,
-    /// but the real game is the shipping exe under Engine\Binaries\Win64 (#29).
-    /// A Direct3D 10 game imports d3d10_1.dll, and often d3d9.dll too for its
-    /// D3DPERF debug markers - which is how DMC4:SE ends up looking like a
-    /// DirectX 9 game to a naive scan.
-    /// OptiScaler's dxgi.dll says "ReShade" because it can load ReShade; only
-    /// a real ReShade build also carries crosire's name (#the update refusal).
     #[test]
     fn optiscaler_is_not_mistaken_for_reshade() {
         assert!(is_reshade_image(
@@ -2629,12 +1704,7 @@ mod tests {
         assert!(!is_reshade_image(b"some other dxgi wrapper"));
     }
 
-    /// A Vulkan-only game imports vulkan-1.dll and no Direct3D; the dxgi.dll
-    /// proxy can never load in one, so it has to be named rather than
-    /// reported as "API unknown, assuming DX12" (#6).
-    /// Red Dead Redemption 2 imports d3d9.dll only for the D3DPERF debug
-    /// markers and renders with something far newer, so v0.11.17's renderer
-    /// scan read it as a DirectX 9 game and refused to install (#53).
+    // RDR2 imports D3D9 for debug markers even when using a newer renderer.
     #[test]
     fn d3d9_debug_markers_alone_are_not_a_d3d9_game() {
         let t = tempfile::tempdir().unwrap();
@@ -2854,337 +1924,6 @@ mod tests {
         assert!(resolve_target(&empty).is_err());
     }
 
-    /// Gears of War: E-Day from Game Pass. The readable exe is the launch stub
-    /// at the root of Content\; the game's own DLSS and Streamline runtimes sit
-    /// under Engine\Plugins\<Plugin>\Binaries\ThirdParty\Win64, six folders down,
-    /// out of reach of the four-level scan, so a native DLSS game read as "no
-    /// DLSS, Feeder path".
-    #[test]
-    fn engine_plugins_beside_a_launch_stub_count_as_native_dlss() {
-        std::env::set_var("DLSS5ONECLICK_SKIP_GPU_CHECK", "1");
-        let t = tempfile::tempdir().unwrap();
-        let content = t.path().join("Content");
-        fs::create_dir_all(&content).unwrap();
-        fs::write(content.join("MicrosoftGame.config"), "<Game/>").unwrap();
-        let exe = make_pe(&content.join("gamelaunchhelper.exe"), PE_X64);
-        assert_eq!(inspect(&exe).unwrap().mode, Mode::Feeder);
-        let plugin = content
-            .join("Engine")
-            .join("Plugins")
-            .join("DLSS")
-            .join("Binaries")
-            .join("ThirdParty")
-            .join("Win64");
-        fs::create_dir_all(&plugin).unwrap();
-        fs::write(plugin.join(DLSS_DLL), b"x").unwrap();
-        assert_eq!(inspect(&exe).unwrap().mode, Mode::Native);
-    }
-
-    #[test]
-    fn the_sr_rr_addon_dlls_are_not_the_games_dlss() {
-        let t = tempfile::tempdir().unwrap();
-        let rr = t.path().join("OptiScaler/dlssg_sm86/dlssg_sm86/rr");
-        fs::create_dir_all(&rr).unwrap();
-        fs::write(rr.join("nvngx_dlssd.dll"), b"x").unwrap();
-        fs::write(rr.join(DLSS_DLL), b"x").unwrap();
-        assert!(!game_ships_dlss(t.path()));
-        assert!(!rt_likely(t.path()));
-    }
-
-    #[test]
-    fn native_mode_when_game_ships_dlss() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        let exe = make_pe(&d.join("game.exe"), PE_X64);
-        let st = inspect(&exe).unwrap();
-        assert_eq!(st.mode, Mode::Feeder);
-        assert_eq!(st.api, Api::Unknown);
-        // nested nvngx_dlss.dll (Unreal-style plugin folder) -> native
-        let deep = d.join("Engine").join("Plugins").join("DLSS");
-        fs::create_dir_all(&deep).unwrap();
-        fs::write(deep.join(DLSS_DLL), b"x").unwrap();
-        let st = inspect(&exe).unwrap();
-        assert_eq!(st.mode, Mode::Native);
-        assert!(!st.complete());
-        // our own copy (with sidecar marker) does not count
-        fs::remove_file(deep.join(DLSS_DLL)).unwrap();
-        fs::write(d.join(DLSS_DLL), b"x").unwrap();
-        fs::write(d.join(DLSS_MARKER), b"").unwrap();
-        assert_eq!(inspect(&exe).unwrap().mode, Mode::Feeder);
-        // Streamline runtime alone is a DLSS signal
-        fs::write(d.join("sl.interposer.dll"), b"x").unwrap();
-        assert_eq!(inspect(&exe).unwrap().mode, Mode::Native);
-    }
-
-    /// Phantom Blade Zero: the exe is at <root>\platform\steam, the game's
-    /// DLSS plugin at <root>\Engine\Plugins, two folders above it.
-    #[test]
-    fn dlss_in_an_engine_folder_above_the_exe_counts() {
-        let t = tempfile::tempdir().unwrap();
-        let exe_dir = t.path().join("platform").join("steam");
-        fs::create_dir_all(&exe_dir).unwrap();
-        let exe = make_pe(&exe_dir.join("game.exe"), PE_X64);
-        assert_eq!(inspect(&exe).unwrap().mode, Mode::Feeder);
-        let plug = t.path().join("Engine").join("Plugins").join("DLSS");
-        fs::create_dir_all(&plug).unwrap();
-        fs::write(plug.join(DLSS_DLL), b"x").unwrap();
-        assert_eq!(inspect(&exe).unwrap().mode, Mode::Native);
-    }
-
-    #[test]
-    fn pe_imports_handles_stub_pe() {
-        let t = tempfile::tempdir().unwrap();
-        let exe = make_pe(&t.path().join("game.exe"), PE_X64);
-        assert!(pe_imports(&exe).is_empty());
-        assert_eq!(detect_api(&exe), Api::Unknown);
-    }
-
-    /// Gothic 3: the exe has no Direct3D imports; Engine.dll does (d3d9.dll).
-    /// Sibling scan must surface Dx9; Install is allowed and will fetch dgVoodoo.
-    #[test]
-    fn detect_api_reads_dx9_from_sibling_engine_dll() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        let exe = make_pe_with_imports(&d.join("Gothic3.exe"), PE_X86, &["engine.dll"]);
-        make_pe_with_imports(
-            &d.join("Engine.dll"),
-            PE_X86,
-            &["d3d9.dll", "d3dx9_40.dll", "kernel32.dll"],
-        );
-        assert_eq!(pe_imports(&exe), vec!["engine.dll".to_string()]);
-        assert!(pe_imports(&d.join("Engine.dll")).contains(&"d3d9.dll".to_string()));
-        assert_eq!(detect_api(&exe), Api::Dx9);
-
-        std::env::set_var("DLSS5ONECLICK_SKIP_GPU_CHECK", "1");
-        let st = inspect(&exe).unwrap();
-        assert_eq!(st.api, Api::Dx9);
-        assert!(
-            st.needs_dgvoodoo(),
-            "DX9 without dgVoodoo should need the install step"
-        );
-        assert!(
-            !st.problems.iter().any(|p| p.contains("DirectX 9")),
-            "DX9 without dgVoodoo must not hard-block Install: {:?}",
-            st.problems
-        );
-
-        fs::write(
-            d.join("dgVoodoo.conf"),
-            b"[General]\nOutputAPI = bestavailable\n",
-        )
-        .unwrap();
-        let st = inspect(&exe).unwrap();
-        assert_eq!(st.api, Api::Dx9);
-        assert!(!st.needs_dgvoodoo());
-        assert!(
-            !st.problems.iter().any(|p| p.contains("DirectX 9")),
-            "dgVoodoo present should stay clear: {:?}",
-            st.problems
-        );
-    }
-
-    /// Live check against a local Gothic 3 install when present.
-    #[test]
-    fn gothic3_live_detects_dx9_and_allows_install_without_dgvoodoo() {
-        let exe = std::path::Path::new(r"D:\Games\Gothic 3\Gothic3.exe");
-        if !exe.is_file() {
-            return;
-        }
-        std::env::set_var("DLSS5ONECLICK_SKIP_GPU_CHECK", "1");
-        assert_eq!(
-            detect_api(exe),
-            Api::Dx9,
-            "Gothic3.exe must classify as DX9"
-        );
-        assert_eq!(detect_api(exe).label(), "DX9");
-        let st = inspect(exe).unwrap();
-        assert_eq!(st.api, Api::Dx9);
-        assert_eq!(st.bitness, 32);
-        let has_dg = is_dgvoodoo(exe.parent().unwrap());
-        assert_eq!(st.needs_dgvoodoo(), !has_dg);
-        assert!(
-            !st.problems.iter().any(|p| p.contains("DirectX 9")),
-            "Gothic 3 must not hard-block on missing dgVoodoo: {:?}",
-            st.problems
-        );
-    }
-
-    #[test]
-    fn dgvoodoo_d3d9_is_allowed_other_d3d9_is_not() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        let exe = make_pe(&d.join("game.exe"), PE_X86);
-        std::env::set_var("DLSS5ONECLICK_SKIP_GPU_CHECK", "1");
-        fs::write(d.join("d3d9.dll"), b"MZ some other wrapper").unwrap();
-        assert!(inspect(&exe)
-            .unwrap()
-            .problems
-            .iter()
-            .any(|p| p.contains("d3d9.dll proxy")));
-        fs::write(d.join("dgVoodoo.conf"), b"[General]").unwrap();
-        assert!(is_dgvoodoo(d));
-        assert!(!inspect(&exe)
-            .unwrap()
-            .problems
-            .iter()
-            .any(|p| p.contains("d3d9.dll proxy")));
-        fs::remove_file(d.join("dgVoodoo.conf")).unwrap();
-        fs::write(d.join("d3d9.dll"), b"MZ...dgVoodoo2 wrapper...").unwrap();
-        assert!(is_dgvoodoo(d));
-    }
-
-    #[test]
-    fn dx9_needs_dgvoodoo_helper() {
-        assert_eq!(classify_imports(&["d3d9.dll".into()]), Api::Dx9);
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        assert!(!is_dgvoodoo(d));
-        fs::write(
-            d.join("dgVoodoo.conf"),
-            b"[General]\nOutputAPI = bestavailable\n",
-        )
-        .unwrap();
-        assert!(is_dgvoodoo(d));
-    }
-
-    /// A renamed old ReShade (`d3d9.dll.off`) must not count as dgVoodoo.
-    #[test]
-    fn d3d9_off_is_not_dgvoodoo() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        fs::write(d.join("d3d9.dll.off"), b"MZ old reshade").unwrap();
-        assert!(!is_dgvoodoo(d));
-    }
-
-    #[test]
-    fn dll_mentions_dgvoodoo_ascii_and_utf16() {
-        assert!(dll_mentions_dgvoodoo(b"MZ...dgVoodoo2 wrapper..."));
-        assert!(!dll_mentions_dgvoodoo(b"MZ some other wrapper"));
-        // Official MS/x86/D3D9.dll (2.87.3 and 2.87.5) embeds the name as UTF-16LE only.
-        let mut utf16 = b"MZ\0\0".to_vec();
-        for &c in b"dgVoodoo" {
-            utf16.push(c);
-            utf16.push(0);
-        }
-        assert!(dll_mentions_dgvoodoo(&utf16));
-    }
-
-    /// Remote Desktop hides the real card behind a virtual adapter, so the GPU
-    /// check refuses a machine that works locally. The escape hatch has to be
-    /// reachable from the GUI, not only from an environment variable a running
-    /// window cannot be given (#3).
-    #[test]
-    fn skip_gpu_check_is_the_same_switch_from_either_side() {
-        std::env::remove_var(SKIP_GPU_CHECK_ENV);
-        assert!(!skip_gpu_check());
-        set_skip_gpu_check(true);
-        assert!(skip_gpu_check());
-        assert_eq!(std::env::var(SKIP_GPU_CHECK_ENV).as_deref(), Ok("1"));
-        set_skip_gpu_check(false);
-        assert!(!skip_gpu_check());
-    }
-
-    #[test]
-    fn anticheat_detected_and_refused() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        let exe = make_pe(&d.join("game.exe"), PE_X64);
-        assert_eq!(detect_anticheat(d), None);
-        fs::create_dir_all(d.join("tools")).unwrap();
-        fs::write(d.join("tools").join("GGSetup.exe"), b"x").unwrap();
-        assert_eq!(detect_anticheat(d), Some("GameGuard"));
-        std::env::set_var("DLSS5ONECLICK_SKIP_GPU_CHECK", "1");
-        let st = inspect(&exe).unwrap();
-        assert!(st.problems.iter().any(|p| p.contains("GameGuard")));
-        assert_eq!(st.anticheat, Some("GameGuard"));
-        fs::remove_dir_all(d.join("tools")).unwrap();
-        fs::create_dir_all(
-            d.join("Game")
-                .join("Binaries")
-                .join("Win64")
-                .join("EasyAntiCheat"),
-        )
-        .unwrap();
-        assert_eq!(detect_anticheat(d), Some("Easy Anti-Cheat"));
-        fs::remove_dir_all(d.join("Game")).unwrap();
-        fs::write(d.join("Foo_BE.exe"), b"x").unwrap();
-        assert_eq!(detect_anticheat(d), Some("BattlEye"));
-        fs::remove_file(d.join("Foo_BE.exe")).unwrap();
-        // Arknights: Endfield's layout (#113).
-        fs::create_dir_all(d.join("AntiCheatExpert")).unwrap();
-        assert_eq!(detect_anticheat(d), Some("Anti-Cheat Expert (ACE)"));
-    }
-
-    /// Epic's null-client variable switches Easy Anti-Cheat off, and only that
-    /// one (Gears of War: E-Day, which crashed at start without it).
-    #[test]
-    fn eac_null_client_variable_switches_only_easy_anti_cheat_off() {
-        use std::ffi::OsStr;
-        let on = Some(OsStr::new("1"));
-        assert!(eac_switched_off("Easy Anti-Cheat", on));
-        assert!(!eac_switched_off("Easy Anti-Cheat", None));
-        assert!(!eac_switched_off("Easy Anti-Cheat", Some(OsStr::new(""))));
-        assert!(!eac_switched_off("Easy Anti-Cheat", Some(OsStr::new("0"))));
-        assert!(!eac_switched_off("BattlEye", on));
-    }
-
-    /// Neural Upstream stands in for the RenoDX add-on, so an install that has
-    /// it plus the model is complete without `renodx-dlss5.addon64` (#50).
-    #[test]
-    fn upstream_counts_as_the_neural_consumer() {
-        let t = tempfile::tempdir().unwrap();
-        let exe = make_pe(&t.path().join("game.exe"), PE_X64);
-        let mut st = inspect(&exe).unwrap();
-        st.mode = Mode::Native;
-        st.api = Api::Dx12;
-        st.reshade = true;
-        st.dlssnr = true;
-        assert!(!st.complete());
-        st.upstream = true;
-        assert!(st.complete());
-    }
-
-    #[test]
-    fn inspect_complete() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        let exe = make_pe(&d.join("game.exe"), PE_X64);
-        make_reshade_dll(&d.join("dxgi.dll"));
-        let sh = d.join("reshade-shaders").join("Shaders");
-        let tx = d.join("reshade-shaders").join("Textures");
-        fs::create_dir_all(&sh).unwrap();
-        fs::create_dir_all(&tx).unwrap();
-        for f in [FEEDER_ADDON, DLSS5_ADDON, DLSSNR_DLL, DLSS_DLL] {
-            fs::write(d.join(f), b"x").unwrap();
-        }
-        for h in RESHADE_HEADERS {
-            fs::write(sh.join(h), "// header").unwrap();
-        }
-        fs::write(sh.join(FEEDER_FX), "technique DLSS5_Feed {}").unwrap();
-        fs::write(sh.join(LUMENITE_KERNEL_FX), "technique Lumenite_Kernel {}").unwrap();
-        fs::write(tx.join(LUMENITE_BLUENOISE), b"png").unwrap();
-        assert!(inspect(&exe).unwrap().complete());
-    }
-
-    #[test]
-    fn unity_and_rt_likely_heuristics() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        let exe = make_pe(&d.join("game.exe"), PE_X64);
-        assert!(!unity_likely(d));
-        assert!(!rt_likely(d));
-        fs::write(d.join("UnityPlayer.dll"), b"MZ").unwrap();
-        assert!(unity_likely(d));
-        fs::write(d.join("nvngx_dlssd.dll"), b"x").unwrap();
-        assert!(rt_likely(d));
-        let st = {
-            std::env::set_var("DLSS5ONECLICK_SKIP_GPU_CHECK", "1");
-            inspect(&exe).unwrap()
-        };
-        assert!(st.unity_likely);
-        assert!(st.rt_likely);
-    }
-
     #[test]
     fn unreal_likely_from_binaries_layout() {
         let t = tempfile::tempdir().unwrap();
@@ -3194,70 +1933,6 @@ mod tests {
         assert!(unreal_likely(&exe, &win64));
     }
 
-    /// Game Pass installs are protected end to end; the scan finds the
-    /// gamelaunchhelper.exe stub and read every one as "no DLSS, Feeder path".
-    /// A MicrosoftGame.config above the exe is the tell, and whether the
-    /// game ships DLSS is read from its folder, not from the locked exe.
-    #[test]
-    fn game_pass_copies_are_refused_only_when_the_folder_is_locked() {
-        std::env::set_var("DLSS5ONECLICK_SKIP_GPU_CHECK", "1");
-        // A writable folder with MicrosoftGame.config (the Steam copy of Forza
-        // Horizon 6 ships one, and so do unprotected Store installs) inspects
-        // like any other game.
-        let t = tempfile::tempdir().unwrap();
-        let content = t.path().join("Content");
-        fs::create_dir_all(&content).unwrap();
-        fs::write(content.join("MicrosoftGame.config"), "<Game/>").unwrap();
-        let exe = testutil::make_pe(&content.join("ForzaHorizon6.exe"), PE_X64);
-        assert!(inspect(&exe).is_ok());
-        assert!(!content.join(".dlss5oneclick-write-probe").exists());
-        assert!(!dir_writable(Path::new(
-            r"C:\Windows\System32\drivers\etc\nonexistent-dir"
-        )));
-    }
-
-    /// A folder of thousands of entries is skipped by every walk; the exe,
-    /// the DLLs and the anti-cheat markers beside it are still found.
-    #[test]
-    fn huge_folders_are_not_walked() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        let dump = d.join("paz_decrypted");
-        fs::create_dir_all(dump.join("deep")).unwrap();
-        for i in 0..2100 {
-            fs::write(dump.join(format!("{i}.bin")), b"x").unwrap();
-        }
-        assert!(huge_dir(&dump));
-        assert!(!huge_dir(d));
-        // Markers hidden inside the dump are not seen; beside the exe they are.
-        fs::write(dump.join("deep").join(DLSS_DLL), b"x").unwrap();
-        assert!(!game_ships_dlss(d));
-        fs::write(d.join(DLSS_DLL), b"x").unwrap();
-        assert!(game_ships_dlss(d));
-    }
-
-    /// Crysis ships one renderer DLL per API and loads one at run time, so the
-    /// exe shows nothing. A Direct3D 10 renderer beside a Direct3D 9 one reads
-    /// as DirectX 10 (#114); a Direct3D 10 import in a DLL that is not a
-    /// renderer does not.
-    #[test]
-    fn a_direct3d10_renderer_dll_makes_the_game_directx_10() {
-        let t = tempfile::tempdir().unwrap();
-        let d = t.path();
-        let exe = make_pe(&d.join("Crysis.exe"), PE_X64);
-        make_pe_with_imports(&d.join("CryRenderD3D9.dll"), PE_X64, &["d3d9.dll"]);
-        assert_eq!(detect_api(&exe), Api::Dx9);
-        make_pe_with_imports(&d.join("CryRenderD3D10.dll"), PE_X64, &["d3d10.dll"]);
-        assert_eq!(detect_api(&exe), Api::Dx10);
-        let t2 = tempfile::tempdir().unwrap();
-        let d2 = t2.path();
-        let exe2 = make_pe(&d2.join("game.exe"), PE_X64);
-        make_pe_with_imports(&d2.join("helper.dll"), PE_X64, &["d3d10.dll"]);
-        assert_eq!(detect_api(&exe2), Api::Unknown);
-    }
-
-    /// Unity says its API on the "Version:" line of its graphics section, and
-    /// Unreal in its RHI lines; only the log of this install counts (#api).
     #[test]
     fn the_games_own_log_names_an_api_the_exe_hides() {
         let unity = "Mono path[0] = 'F:/Games/Fell/Fell_Data/Managed'\nDirect3D:\n    Version:  Direct3D 11.0 [level 11.1]\n";
@@ -3337,23 +2012,52 @@ mod tests {
         );
     }
 
-    /// The Game Pass launch stub is never the game (it was the only readable exe
-    /// in a protected install), and a folder with nothing else says why.
     #[test]
-    fn the_game_pass_launch_stub_is_not_a_game() {
+    fn an_imported_renderer_is_required() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = make_pe_with_imports(&dir.path().join("test.exe"), PE_X64, &["d3d12.dll"]);
+        assert_eq!(detect_api(&exe), Api::Dx12);
+        make_pe(&dir.path().join("nvngx_dlssg.dll"), PE_X64);
+        assert!(dlss_dirs(dir.path()).is_empty());
+        make_pe(&dir.path().join(DLSS_DLL), PE_X64);
+        assert_eq!(dlss_dirs(dir.path()), [dir.path()]);
+        fs::write(dir.path().join(DLSS_MARKER), b"1").unwrap();
+        assert!(dlss_dirs(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn last_run_can_resolve_a_dx11_import() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = make_pe_with_imports(&dir.path().join("game.exe"), PE_X64, &["d3d11.dll"]);
+        assert_eq!(detect_api(&exe), Api::Dx11);
+        let write_log = |name: &Path| {
+            fs::write(
+                dir.path().join("ReShade.log"),
+                format!(
+                    "ReShade into '{}'\nRedirecting ID3D12Device::CreateCommandQueue(...",
+                    name.display()
+                ),
+            )
+            .unwrap();
+        };
+        write_log(Path::new("other.exe"));
+        assert_eq!(detect_api(&exe), Api::Dx11);
+        write_log(&exe);
+        assert_eq!(detect_api(&exe), Api::Dx12);
+    }
+
+    #[test]
+    fn nested_dlss_and_helper() {
         let t = tempfile::tempdir().unwrap();
-        let d = t.path().join("Content");
-        fs::create_dir_all(&d).unwrap();
-        fs::write(d.join("MicrosoftGame.config"), "<Game/>").unwrap();
-        make_pe(&d.join("gamelaunchhelper.exe"), PE_X64);
-        assert!(find_game_exes(&d).is_empty());
-        // A folder that refuses writes: nothing to install beside, and it says why.
-        let err = resolve_target_with(&d, &|_| false).unwrap_err().to_string();
-        assert!(err.contains("Game Pass"), "{err}");
-        // A folder that takes writes (MSFS 2024 from the Store): the stub is the target.
-        let (exe, _) = resolve_target_with(&d, &|_| true).unwrap();
-        assert_eq!(exe, d.join("gamelaunchhelper.exe"));
-        make_pe(&d.join("RealGame.exe"), PE_X64);
-        assert_eq!(find_game_exes(&d).len(), 1);
+        let dll = t
+            .path()
+            .join("Engine/Plugins/Runtime/NVIDIA/DLSS/Binaries/ThirdParty/Win64");
+        let bin = t.path().join("Game/Binaries/Win64");
+        fs::create_dir_all(&dll).unwrap();
+        fs::create_dir_all(&bin).unwrap();
+        make_pe(&dll.join(DLSS_DLL), PE_X64);
+        make_pe(&bin.join(HELPER), PE_X64);
+        assert!(find_game_exes(&bin).is_empty());
+        assert_eq!(dlss_dirs(&bin), vec![dll]);
     }
 }

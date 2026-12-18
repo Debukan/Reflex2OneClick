@@ -1,16 +1,17 @@
 [package]
-name = "dlss5oneclick"
-version = "0.14.40"
+name = "reflex2oneclick"
+version = "0.4.0"
 edition = "2021"
-description = "One-click DLSS 5 neural rendering setup for DX11/DX12 games that ship without DLSS"
+description = "Reflex 2 Frame Warp setup for DirectX 12 games with DLSS"
 license = "MIT"
-repository = "https://github.com/faisalkindi/DLSS5oneclick"
 build = "build.rs"
 
 [build-dependencies]
+cc = "1"
 winresource = "0.1"
 
 [dependencies]
+csv = "1.4"
 eframe = { version = "0.36", features = ["persistence"] }
 rfd = "0.17"
 reqwest = { version = "0.13", features = ["blocking", "json"] }
