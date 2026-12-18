@@ -9,6 +9,8 @@ Reflex2OneClick instala Reflex2Warp o MFG Unlock en juegos de Windows x64. La pr
 - **Full** (`reflex2oneclick.exe`) mide FPS y latencia del PC en directo mediante el servicio NVIDIA FrameView SDK. Si hay datos disponibles, identifica la versión del mod y el estado de Frame Warp durante la medición.
 - **Lite** (`reflex2oneclick-lite.exe`) funciona sin el SDK. Importa informes CSV de FrameView y añade una etiqueta para identificar el mod y el estado de Frame Warp.
 
+Si falta el SDK en Full, elige **Ajustes → Instalar FrameView SDK mediante NVIDIA App**. El botón también aparece en **Estadísticas**. Full descarga el instalador oficial (176 MiB), comprueba su SHA-256 y abre el asistente de NVIDIA. También instala o actualiza NVIDIA App y puede pedir permisos de administrador. Pulsa **Volver a comprobar** si el estado no cambia. Si ya tienes el SDK, verás su estado en Ajustes.
+
 Ambas ediciones instalan los mismos componentes y permiten analizar ReShade.log, comparar mediciones y exportar CSV. Comparten ajustes e historial. Cierra una antes de abrir la otra. Las actualizaciones mantienen la edición elegida.
 
 ## Instalación

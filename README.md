@@ -19,6 +19,8 @@ Both install the same game files and support both mods, settings, recovery, ReSh
 
 Full can record the add-on version and Frame Warp state during a live run. Imported CSV files lack this information, so label your runs. Installing the FrameView service alone does not add the measurement button to Lite. Open Full to use it.
 
+**Setting up Full.** If the SDK is missing, choose **Settings → Install FrameView SDK via NVIDIA App**. The same button appears in **Statistics**. Full downloads the [NVIDIA App](https://www.nvidia.com/en-us/software/nvidia-app/) installer (176 MiB), checks its SHA-256 and opens the interactive wizard. This also installs or updates NVIDIA App and may require administrator approval. After setup, use **Check again** if needed. If you already have the SDK, Full shows its status in Settings. A detected SDK does not guarantee that a game reports PC latency.
+
 ## Choosing a mod
 
 | Choose | When to try it |

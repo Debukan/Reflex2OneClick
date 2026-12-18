@@ -11,6 +11,8 @@ The project uses manual GitHub releases. CI tests Lite and builds it on version 
 
 ## Local packaging
 
+For Full, verify the NVIDIA App installer URL and SHA-256 in `src/frameview_setup.rs`, the NVIDIA signature, and the bundled FrameView SDK version. Confirm that Lite never offers the download and Full only offers it when the SDK is missing.
+
 Run from the source checkout in a fresh PowerShell 7 session after setting the path remapping flags. Cargo writes both editions to the same location, so save each EXE before the next build.
 
 ```powershell

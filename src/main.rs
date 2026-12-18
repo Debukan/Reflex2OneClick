@@ -2,6 +2,8 @@
 
 mod app_update;
 mod frameview;
+#[cfg(frameview_sdk)]
+mod frameview_setup;
 mod game;
 mod gpu;
 mod gui;

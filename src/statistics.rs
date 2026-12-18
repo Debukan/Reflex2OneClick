@@ -168,6 +168,8 @@ struct Job {
 
 #[derive(Default)]
 pub struct Statistics {
+    #[cfg(frameview_sdk)]
+    pub setup: crate::frameview_setup::Setup,
     history: Vec<Entry>,
     label: String,
     report: Option<Report>,
@@ -229,6 +231,10 @@ impl Statistics {
     }
 
     pub fn busy(&self) -> bool {
+        #[cfg(frameview_sdk)]
+        if self.setup.busy() {
+            return true;
+        }
         self.job.is_some()
     }
 
@@ -280,6 +286,8 @@ impl Statistics {
     }
 
     pub fn poll(&mut self, ctx: &egui::Context) {
+        #[cfg(frameview_sdk)]
+        self.setup.poll(ctx);
         let Some(job) = &mut self.job else { return };
         ctx.request_repaint_after(std::time::Duration::from_millis(300));
         // After a minimized run only the newest progress event or final result matters.
@@ -346,6 +354,8 @@ impl Statistics {
         ui.set_min_width(500.);
         ui.spacing_mut().item_spacing.y = 9.;
         ui.label(RichText::new(l("Statistics", "Статистика")).font(t::sora(18.)));
+        #[cfg(frameview_sdk)]
+        self.setup.ui(ui, lang, false, ready && self.job.is_none());
         let Some(exe) = exe else {
             ui.label(l(
                 "Select a game in Games or Setup first.",
@@ -449,7 +459,7 @@ impl Statistics {
                 if cfg!(frameview_sdk)
                     && ui
                         .add_enabled(
-                            ready,
+                            ready && !self.busy(),
                             egui::Button::new(l("Measure · 30 samples", "Замер · 30 отсчётов")),
                         )
                         .clicked()

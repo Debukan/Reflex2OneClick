@@ -10,4 +10,6 @@ The application is an independent fork of [DLSS5oneclick](https://github.com/fai
 
 ## Installed separately on request
 
+Full can download the official [NVIDIA App](https://www.nvidia.com/en-us/software/nvidia-app/) 11.0.9.603 installer from NVIDIA. Its FrameView SDK component is version 2.0.13102.39269172. Full checks the pinned SHA-256 before opening NVIDIA's interactive installer. Installing the package also installs or updates NVIDIA App under NVIDIA's terms.
+
 [Reflex2Warp](https://github.com/JeanueOW/reflex2warp), [MFG Unlock](https://github.com/mavismmg/MFGAdaUnlock-RenoDx), [ReShade](https://reshade.me/) and NVIDIA Latewarp are separate components with their own terms. Their game binaries are excluded from the application archive. See [the installation guide](README.md#components-and-removal) for sources and versions.

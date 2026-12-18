@@ -160,7 +160,7 @@ fn prune_cache(dir: &Path) {
 }
 
 /// One attempt: stream to a `.part` file, reporting percent + KB/MB downloaded.
-fn download_once(
+pub(crate) fn download_once(
     client: &Client,
     url: &str,
     dest: &Path,

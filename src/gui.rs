@@ -1643,6 +1643,14 @@ impl App {
 
         ui.add_space(12.);
         self.app_update_controls(ui);
+        #[cfg(frameview_sdk)]
+        {
+            ui.add_space(12.);
+            let ready = !self.running && !self.statistics.busy() && self.update_queue.is_empty();
+            self.statistics
+                .setup
+                .ui(ui, self.settings.language, true, ready);
+        }
         ui.add_space(14.);
         ui.label(RichText::new("NVIDIA Latewarp 310.7").font(t::plex_semibold(13.0)));
         ui.label(l("Automatic download from skuza-oss/vodka-runtimes on GitHub, or choose nvngx_latewarp.dll from THE FINALS. Both sources use the same SHA-256 check.","Загрузить из skuza-oss/vodka-runtimes на GitHub или выбрать nvngx_latewarp.dll из THE FINALS. В обоих случаях проверяется SHA-256."));

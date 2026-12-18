@@ -2,6 +2,7 @@
 
 ## 0.7.0-beta
 
+- Detect FrameView SDK 2.0 in Full and offer the verified NVIDIA App installer on request in Settings and Statistics.
 - Offer Full with live FrameView capture and Lite with CSV import and log analysis. Both use the same mod installer and keep their edition during updates.
 - Add Spanish to the interface and CSV export. Keep the existing language on upgrade and use English for new installations.
 - Prepare the public beta with English, Russian and Spanish guides, localized screenshots and a Windows packaging script.
