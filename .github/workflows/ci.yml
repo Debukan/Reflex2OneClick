@@ -13,6 +13,8 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      R2OC_EDITION: lite
     steps:
       - uses: actions/checkout@v4
         with:

@@ -4,9 +4,16 @@
 
 Reflex2OneClick instala Reflex2Warp o MFG Unlock en juegos de Windows x64. La primera vez se abre en inglés. Selecciona **Settings → Language → Español**. La aplicación guarda el idioma para la próxima sesión. Los diagnósticos técnicos y algunos errores pueden aparecer en inglés.
 
+## Full o Lite
+
+- **Full** (`reflex2oneclick.exe`) mide FPS y latencia del PC en directo mediante el servicio NVIDIA FrameView SDK. Si hay datos disponibles, identifica la versión del mod y el estado de Frame Warp durante la medición.
+- **Lite** (`reflex2oneclick-lite.exe`) funciona sin el SDK. Importa informes CSV de FrameView y añade una etiqueta para identificar el mod y el estado de Frame Warp.
+
+Ambas ediciones instalan los mismos componentes y permiten analizar ReShade.log, comparar mediciones y exportar CSV. Comparten ajustes e historial. Cierra una antes de abrir la otra. Las actualizaciones mantienen la edición elegida.
+
 ## Instalación
 
-Busca el ZIP de Windows x64 marcado como **Pre-release** en [Releases](https://github.com/Debukan/Reflex2OneClick/releases). Si todavía no hay un paquete publicado, puedes [compilar desde el código fuente](../README.md#build-and-cli). Extrae el ZIP en una carpeta con permisos de escritura y ejecuta `reflex2oneclick.exe`.
+Busca el ZIP de Windows x64 marcado como **Pre-release** en [Releases](https://github.com/Debukan/Reflex2OneClick/releases). Si todavía no hay un paquete publicado, puedes [compilar desde el código fuente](../README.md#build-and-cli). Extrae el ZIP en una carpeta con permisos de escritura y abre el ejecutable de tu edición.
 
 1. Usa una GPU GeForce RTX y un juego de 64 bits con DirectX 12 y DLSS Super Resolution. Juega sin conexión y evita juegos con sistemas antitrampas. Cierra el juego antes de instalar.
 2. Elige el juego en **Juegos**. Si falta, pulsa **Añadir juego**. Comprueba el ejecutable y la carpeta de DLSS en **Instalación**.
@@ -28,7 +35,7 @@ En **Instalación → Ajustes del mod** revisa los cambios y pulsa **Guardar en 
 
 Los valores de la captura son ficticios. Para comparar, usa la misma escena, movimiento de cámara, configuración de DLSS y límite de FPS.
 
-1. Inicia el juego seleccionado. En **Estadísticas**, añade una etiqueta y pulsa **Medir · 30 muestras**. Vuelve al juego y mantenlo en primer plano durante 30 segundos. Se necesita el servicio NVIDIA FrameView SDK para medir en directo.
+1. En Full, inicia el juego seleccionado. En **Estadísticas**, añade una etiqueta y pulsa **Medir · 30 muestras**. Vuelve al juego y mantenlo en primer plano durante 30 segundos. En Lite, usa **Importar CSV** para abrir un informe de FrameView.
 2. Marca **A** como referencia y **B** como comparación. El resultado es B menos A. La latencia del PC excluye el ratón y la pantalla. Esta medida puede no reflejar la corrección de la cámara.
 3. **INI** indica que solo se conoce el ajuste guardado. Si aparece **Cambió** o **Conflicto**, reinicia el juego y repite la medición sin cambiar los ajustes.
 4. **Importar CSV** lee informes de NVIDIA FrameView. **Exportar CSV** guarda las mediciones del juego en un formato distinto, con coma decimal y punto y coma como separador.

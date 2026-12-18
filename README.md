@@ -8,6 +8,19 @@ Install, switch and remove **Reflex2Warp** or **MFG Unlock** for offline DirectX
 
 **Getting the beta.** Check [Releases](https://github.com/Debukan/Reflex2OneClick/releases) for a Windows ZIP marked **Pre-release**. Until a binary is posted, [build from source](#build-and-cli). The manual updater offers stable releases only.
 
+## Full or Lite?
+
+| Edition | Windows executable | Measuring FPS and PC latency |
+| --- | --- | --- |
+| **Full** | `reflex2oneclick.exe` | Measure 30 samples in the app with NVIDIA FrameView SDK, or import a CSV. |
+| **Lite** | `reflex2oneclick-lite.exe` | Import an existing FrameView CSV. No SDK installation is needed for Lite. |
+
+Both install the same game files and support both mods, settings, recovery, ReShade log analysis, A/B comparisons and CSV export. They share local settings and measurement history. Close one before opening the other. The manual updater keeps your edition.
+
+Full can record the add-on version and Frame Warp state during a live run. Imported CSV files lack this information, so label your runs. Installing the FrameView service alone does not add the measurement button to Lite. Open Full to use it.
+
+## Choosing a mod
+
 | Choose | When to try it |
 | --- | --- |
 | **Reflex2Warp** | Start here for Frame Warp with the F8 toggle, mouse calibration and HUD controls. |
@@ -17,16 +30,16 @@ You can switch add-ons without losing their individual settings. See [components
 
 ![Statistics with two illustrative FrameView runs](docs/statistics-en.png)
 
-The screenshots show the application with sample data. The numbers illustrate the controls and do not predict performance.
+The screenshots show Full with sample data. The numbers illustrate the controls and do not predict performance.
 
 ## Install
 
-Extract the Windows ZIP into a writable folder. It includes the app, guides and third-party notices. GitHub's **Source code** archives require a local build.
+Extract the Full or Lite Windows ZIP into a writable folder. It includes the app, guides and third-party notices. GitHub's **Source code** archives require a local build.
 
 English is the default on first launch. Choose **Settings → Language → Русский** or **Español** to switch. Your selection persists across restarts. Technical diagnostics, upstream log lines and some system errors stay in English.
 
 1. Close the game. Use a 64-bit, offline single-player game with DirectX 12 and native DLSS Super Resolution on an NVIDIA GeForce RTX GPU. Avoid online games and anti-cheat. The file scan can identify some anti-cheat systems.
-2. Run `reflex2oneclick.exe` and select a poster under **Games**. Use **Add a game** for a missing executable. Check the executable and DLSS folder under **Setup**. If several copies exist, select the one the game uses.
+2. Run the EXE from your ZIP and select a poster under **Games**. Use **Add a game** for a missing executable. Check the executable and DLSS folder under **Setup**. If several copies exist, select the one the game uses.
 3. Under **Setup → Frame Warp**, choose **Reflex2Warp** (default) or **MFG Unlock**. Click **Install Reflex 2** or **Switch to …**. An existing ReShade needs full add-on support. A different proxy occupying `dxgi.dll` blocks installation.
 4. Start in windowed or borderless mode with DLSS Super Resolution enabled. For **Reflex2Warp**, open **Home → Add-ons → Reflex2Warp**. **F8** toggles Frame Warp. For manual mouse calibration, press **F9**, turn exactly 360 degrees, then press **F9** again.
 5. For **MFG Unlock**, open **Ctrl + Home → Latency → Frame Warp**. New configurations enable Frame Warp. Check the switch in existing configurations and restart after changing it. Move the mouse for a few seconds to calibrate. HUD separation is game dependent. We saw distortion in The Witcher 3 with DLSS Frame Generation. F8 is specific to Reflex2Warp.
@@ -114,12 +127,13 @@ Use `--install --rollback` to restore the previous release, or `--remove --inclu
 
 Use Rust stable on Windows with the MSVC toolchain and Windows SDK.
 
-Live measurement is optional at build time. For Windows x64 MSVC, `build.rs` looks for `FvSDK.h` and `FvSDK_x64.lib` in `C:\Program Files\NVIDIA Corporation\FrameViewSDK\SDK\Public_Release` or the directory specified by `FRAMEVIEW_SDK`. Install the NVIDIA FrameView SDK 2.0 runtime on the target system for live sampling. SDK files are not vendored. Builds without the development kit, including a clean CI runner, retain CSV import and ReShade statistics. Use an SDK-equipped builder for releases with live measurement.
+Set `$env:R2OC_EDITION = 'full'` or `'lite'` in PowerShell before building. Full requires the x64 MSVC target and both `FvSDK.h` and `FvSDK_x64.lib` in `C:\Program Files\NVIDIA Corporation\FrameViewSDK\SDK\Public_Release` or the directory specified by `FRAMEVIEW_SDK`. A missing kit stops an explicit Full build. Lite skips the SDK even when installed. Unset or `auto` keeps automatic detection for local development. Install the NVIDIA FrameView SDK 2.0 runtime on the target system for live sampling in Full.
 
 ```powershell
 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 cargo build --release --locked
+.\target\release\reflex2oneclick.exe --version
 .\target\release\reflex2oneclick.exe --help
 ```
 
@@ -135,7 +149,7 @@ $env:CFLAGS_x86_64_pc_windows_msvc = "/d1trimfile:$homeDir\"
 cargo build --locked --release --target x86_64-pc-windows-msvc
 ```
 
-CI runs checks with read-only repository permissions. Tags and manual runs also build the EXE. Publication is a separate manual step. See [the maintainer checklist](docs/releasing.md) for local packaging and verification.
+CI checks Lite with read-only repository permissions. Tags and manual runs also build the Lite EXE. Publication is a separate manual step. See [the maintainer checklist](docs/releasing.md) to build and package both editions.
 
 ## Credits and license
 

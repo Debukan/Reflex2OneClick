@@ -10,7 +10,11 @@ use std::time::Duration;
 use tempfile::{NamedTempFile, TempPath};
 
 const REPO: &str = "Debukan/Reflex2OneClick";
-const ASSET: &str = "reflex2oneclick.exe";
+const ASSET: &str = if cfg!(frameview_sdk) {
+    "reflex2oneclick.exe"
+} else {
+    "reflex2oneclick-lite.exe"
+};
 const MAX_BYTES: u64 = 128 * 1024 * 1024;
 
 #[derive(Clone)]
@@ -163,6 +167,30 @@ mod tests {
                 "browser_download_url": format!("https://github.com/{REPO}/releases/download/{tag}/{ASSET}")
             }]
         })
+    }
+
+    #[test]
+    fn update_keeps_the_installed_edition() {
+        let mut release = metadata("v1.0.0");
+        let other = if cfg!(frameview_sdk) {
+            "reflex2oneclick-lite.exe"
+        } else {
+            "reflex2oneclick.exe"
+        };
+        let mut wrong = release["assets"][0].clone();
+        wrong["name"] = json!(other);
+        wrong["browser_download_url"] = json!(format!(
+            "https://github.com/{REPO}/releases/download/v1.0.0/{other}"
+        ));
+        let parse = |v| select(serde_json::from_value(v).unwrap(), "0.7.0-beta");
+        let mut only_other = release.clone();
+        only_other["assets"][0] = wrong.clone();
+        assert!(parse(only_other).is_err());
+        release["assets"].as_array_mut().unwrap().insert(0, wrong);
+        let Check::Available(update) = parse(release).unwrap() else {
+            panic!("missing update")
+        };
+        assert!(update.url.ends_with(ASSET));
     }
 
     #[test]

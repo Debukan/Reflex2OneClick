@@ -222,7 +222,7 @@
   "Exported runs": "Mediciones exportadas",
   "Export failed": "Error de exportación",
   "Start the game first. Keep it in the foreground for 30 seconds. Timeout 60 s.": "Inicia el juego y mantenlo en primer plano durante 30 segundos. Tiempo límite de 60 s.",
-  "CSV only in this build. Use FrameView_Summary.csv or *_Log.csv.": "Esta versión solo admite CSV. Usa FrameView_Summary.csv o *_Log.csv.",
+  "Import FrameView_Summary.csv or *_Log.csv. Live measurements require Full.": "Importa FrameView_Summary.csv o *_Log.csv. Para medir en directo necesitas la versión Full.",
   "Check the NVIDIA service or CSV.": "Revisa el servicio de NVIDIA o el CSV.",
   "No data": "Sin datos",
   "Newest first. Select A as the baseline and B to compare.": "Más recientes primero. Selecciona A como referencia y B para comparar.",

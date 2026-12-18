@@ -20,6 +20,14 @@ mod warp_log;
 
 use anyhow::{bail, Result};
 use std::path::PathBuf;
+
+const APP_TITLE: &str = concat!(
+    "Reflex2OneClick ",
+    env!("R2OC_LABEL"),
+    " ",
+    env!("CARGO_PKG_VERSION")
+);
+
 /// Read by the NVIDIA and AMD drivers from this exe's export table to choose
 /// the discrete GPU for the whole process. Exported by the linker flags in
 /// build.rs; the values themselves are what the drivers read (#32).
@@ -54,6 +62,10 @@ fn main() {
 }
 
 fn cli(args: Vec<String>) -> Result<()> {
+    if args == ["--version"] {
+        println!("{APP_TITLE}");
+        return Ok(());
+    }
     if args == ["--list-games"] {
         for g in library::scan() {
             println!("{}  {}  {}", g.store.label(), g.title, g.dir.display());
@@ -61,7 +73,7 @@ fn cli(args: Vec<String>) -> Result<()> {
         return Ok(());
     }
     if args == ["--help"] {
-        println!("reflex2oneclick <game.exe or folder> [--check | --diagnose | --install | --remove | --remove-all | --recover] [--dlss-dir=PATH] [--runtime=DLL] [--backend=warp|mfg] [--latest | --rollback] [--include-manual] [--api=dx12]\nreflex2oneclick --list-games\nreflex2oneclick --check-updates");
+        println!("reflex2oneclick <game.exe or folder> [--check | --diagnose | --install | --remove | --remove-all | --recover] [--dlss-dir=PATH] [--runtime=DLL] [--backend=warp|mfg] [--latest | --rollback] [--include-manual] [--api=dx12]\nreflex2oneclick --version\nreflex2oneclick --list-games\nreflex2oneclick --check-updates");
         return Ok(());
     }
     if args == ["--check-updates"] {

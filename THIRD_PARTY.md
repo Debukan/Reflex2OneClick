@@ -6,7 +6,7 @@ The application is an independent fork of [DLSS5oneclick](https://github.com/fai
 
 - Sora, IBM Plex Sans and JetBrains Mono are bundled under the SIL Open Font License. See the [font notices](assets/fonts).
 - Rust package versions are pinned in Cargo.lock. The Windows archive includes `licenses/Rust-packages.txt` and collected license notices for the Windows target, including build dependencies. For crates that omit their declared standard license text, the packaging script uses a copy of the Apache 2.0 or Boost 1.0 text from the locked dependency tree.
-- Live builds link the NVIDIA FrameView SDK client library. NVIDIA components are subject to the NVIDIA SDK agreement and its FrameView supplement. See the SDK installation's EULA.txt or the included FrameView terms in the Windows archive. The application does not install the FrameView service.
+- Full links the NVIDIA FrameView SDK client library. NVIDIA components are subject to the NVIDIA SDK agreement and its FrameView supplement. See the SDK installation's EULA.txt or the FrameView terms in the Full archive. Lite reads existing CSV files without linking the SDK. Neither edition installs the FrameView service.
 
 ## Installed separately on request
 

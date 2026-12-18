@@ -1571,10 +1571,7 @@ impl App {
     fn app_update_controls(&mut self, ui: &mut egui::Ui) {
         let l = language(self.settings.language);
         ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(concat!("Reflex2OneClick ", env!("CARGO_PKG_VERSION")))
-                    .font(t::plex_semibold(13.0)),
-            );
+            ui.label(RichText::new(crate::APP_TITLE).font(t::plex_semibold(13.0)));
             if matches!(self.app_update, AppUpdate::Checking(_)) {
                 ui.spinner();
                 ui.label(l("Checking GitHub…", "Проверка GitHub…"));
@@ -1784,9 +1781,7 @@ fn store_mark(
 
 fn about_page(ui: &mut egui::Ui, lang: Language) {
     let l = language(lang);
-    ui.label(
-        RichText::new(concat!("Reflex2OneClick ", env!("CARGO_PKG_VERSION"))).font(t::sora(16.0)),
-    );
+    ui.label(RichText::new(crate::APP_TITLE).font(t::sora(16.0)));
     ui.label(l(
         "Independent fork of DLSS5oneclick by Faisal Bahashwan (MIT).",
         "Независимый форк DLSS5oneclick от Faisal Bahashwan (MIT).",
@@ -2951,7 +2946,7 @@ pub fn run() -> eframe::Result {
         // and the buttons unreachable (#64). Everything scrolls now, so this can go
         // as small as the layout itself needs.
         .with_min_inner_size([640.0, 420.0])
-        .with_title(concat!("Reflex2OneClick ", env!("CARGO_PKG_VERSION")));
+        .with_title(crate::APP_TITLE);
     if let Some(icon) = logo::icon_data() {
         viewport = viewport.with_icon(icon);
     }

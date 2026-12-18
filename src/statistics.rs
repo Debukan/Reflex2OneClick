@@ -362,7 +362,12 @@ impl Statistics {
                 .color(t::TEXT_OFF),
         );
         ui.separator();
-        ui.label(RichText::new("NVIDIA FrameView").font(t::plex_semibold(15.)));
+        let title = if cfg!(frameview_sdk) {
+            "NVIDIA FrameView · Full"
+        } else {
+            "FrameView CSV · Lite"
+        };
+        ui.label(RichText::new(title).font(t::plex_semibold(15.)));
         ui.label(l("PC Latency excludes the mouse and display. Third-party Frame Warp may not be reflected in this metric.",
             "Задержка ПК не включает отклик мыши и экрана. Метрика может не учитывать коррекцию стороннего мода."));
         self.measurement_controls(ui, exe, installed, lang, ready);
@@ -509,8 +514,8 @@ impl Statistics {
                     "Сначала запусти игру. После нажатия вернись в игру на 30 секунд. Лимит ожидания 60 с.")).color(t::TEXT_OFF));
             } else {
                 ui.label(l(
-                    "CSV only in this build. Use FrameView_Summary.csv or *_Log.csv.",
-                    "В этой сборке доступен импорт FrameView_Summary.csv или *_Log.csv.",
+                    "Import FrameView_Summary.csv or *_Log.csv. Live measurements require Full.",
+                    "Импортируй FrameView_Summary.csv или *_Log.csv. Для замеров в игре нужна версия Full.",
                 ));
             }
         }
@@ -1051,6 +1056,8 @@ mod tests {
                 frame.textures_delta.clear();
                 let has=|s:&str|frame.shapes.iter().any(|a|matches!(&a.shape,egui::Shape::Text(t) if t.galley.text().contains(s)));
                 assert!(has("FG-off") && !has("hidden-run"));
+                assert_eq!(has(language(lang)("Measure · 30 samples", "Замер · 30 отсчётов")), cfg!(frameview_sdk));
+                assert!(has(if cfg!(frameview_sdk) { "NVIDIA FrameView · Full" } else { "FrameView CSV · Lite" }));
                 assert!(has(language(lang)("Export CSV…", "Экспорт CSV…")));
                 assert!(has("SDK 30/30") && has("B − A") && has("FG-on"));
                 assert!(has(language(lang)("Import CSV…", "Импорт CSV…")));
