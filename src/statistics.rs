@@ -1,5 +1,6 @@
 //! Statistics stay local. The log describes the selected game's last run.
 use crate::frameview::{self, Event, Reading, Source};
+use crate::i18n::{language, Language};
 use crate::profile;
 use crate::releases::Backend;
 use crate::theme as t;
@@ -71,8 +72,8 @@ fn capture_run(
     (frameview::capture(exe, tx), WarpState::Unknown)
 }
 
-fn warp_label(state: WarpState, ru: bool) -> (&'static str, egui::Color32) {
-    let l = crate::gui::language(ru);
+fn warp_label(state: WarpState, lang: Language) -> (&'static str, egui::Color32) {
+    let l = language(lang);
     match state {
         WarpState::Confirmed(true) => (l("On", "Вкл."), t::TEXT),
         WarpState::Confirmed(false) => (l("Off", "Выкл."), t::TEXT),
@@ -93,13 +94,18 @@ fn csv_text(text: &str) -> String {
     }
 }
 
-fn export_csv(path: &Path, exe: &Path, rows: &[(usize, &Entry)], ru: bool) -> anyhow::Result<()> {
+fn export_csv(
+    path: &Path,
+    exe: &Path,
+    rows: &[(usize, &Entry)],
+    lang: Language,
+) -> anyhow::Result<()> {
     use std::io::Write;
-    let l = crate::gui::language(ru);
+    let l = language(lang);
     let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
     tmp.write_all(b"\xef\xbb\xbf")?;
     let mut csv = csv::WriterBuilder::new()
-        .delimiter(if ru { b';' } else { b',' })
+        .delimiter(if lang.decimal_comma() { b';' } else { b',' })
         .from_writer(&mut tmp);
     csv.write_record([
         l("Executable", "Игра"),
@@ -117,7 +123,7 @@ fn export_csv(path: &Path, exe: &Path, rows: &[(usize, &Entry)], ru: bool) -> an
     let number = |x: Option<f64>| {
         x.map(|v| {
             let s = format!("{v:.2}");
-            if ru {
+            if lang.decimal_comma() {
                 s.replace('.', ",")
             } else {
                 s
@@ -130,7 +136,7 @@ fn export_csv(path: &Path, exe: &Path, rows: &[(usize, &Entry)], ru: bool) -> an
         let state = if row.warp == WarpState::Unknown {
             ""
         } else {
-            warp_label(row.warp, ru).0
+            warp_label(row.warp, lang).0
         };
         csv.write_record([
             csv_text(&game),
@@ -332,10 +338,10 @@ impl Statistics {
         ui: &mut egui::Ui,
         exe: Option<&Path>,
         installed: Option<Backend>,
-        ru: bool,
+        lang: Language,
         ready: bool,
     ) {
-        let l = crate::gui::language(ru);
+        let l = language(lang);
         ui.set_max_width(920.);
         ui.set_min_width(500.);
         ui.spacing_mut().item_spacing.y = 9.;
@@ -359,7 +365,7 @@ impl Statistics {
         ui.label(RichText::new("NVIDIA FrameView").font(t::plex_semibold(15.)));
         ui.label(l("PC Latency excludes the mouse and display. Third-party Frame Warp may not be reflected in this metric.",
             "Задержка ПК не включает отклик мыши и экрана. Метрика может не учитывать коррекцию стороннего мода."));
-        self.measurement_controls(ui, exe, installed, ru, ready);
+        self.measurement_controls(ui, exe, installed, lang, ready);
         if self.recovery.is_some() {
             ui.colored_label(
                 t::WARN,
@@ -369,7 +375,7 @@ impl Statistics {
                 ),
             );
         }
-        self.table(ui, exe, ru);
+        self.table(ui, exe, lang);
         ui.add_space(6.);
         ui.separator();
         ui.horizontal_wrapped(|ui| {
@@ -389,7 +395,7 @@ impl Statistics {
                 ui.colored_label(t::WARN, l("Log and installation differ. Check the game path and refresh after launching.",
                     "Лог не совпадает с установкой. Проверь путь игры и обнови лог после запуска."));
             }
-            report_ui(ui, r, ru);
+            report_ui(ui, r, lang);
         } else {
             ui.label(l(
                 "No readable ReShade.log beside this executable.",
@@ -403,10 +409,10 @@ impl Statistics {
         ui: &mut egui::Ui,
         exe: &Path,
         installed: Option<Backend>,
-        ru: bool,
+        lang: Language,
         ready: bool,
     ) {
-        let l = crate::gui::language(ru);
+        let l = language(lang);
         if let Some(progress) = self.job.as_ref().map(|job| job.progress) {
             ui.horizontal_wrapped(|ui| {
                 ui.spinner();
@@ -476,7 +482,7 @@ impl Statistics {
                     {
                         let rows = Self::game_rows(&self.history, &path);
                         self.export_status = Some(
-                            export_csv(&file, exe, &rows, ru)
+                            export_csv(&file, exe, &rows, lang)
                                 .map(|_| rows.len())
                                 .map_err(|e| e.to_string()),
                         );
@@ -530,8 +536,8 @@ impl Statistics {
             .collect()
     }
 
-    fn table(&mut self, ui: &mut egui::Ui, exe: &Path, ru: bool) {
-        let l = crate::gui::language(ru);
+    fn table(&mut self, ui: &mut egui::Ui, exe: &Path, lang: Language) {
+        let l = language(lang);
         let path = key(exe);
         let rows = Self::game_rows(&self.history, &path);
         if rows.is_empty() {
@@ -580,7 +586,7 @@ impl Statistics {
                         }
                     }
                     row.run_ui(ui);
-                    let (status, color) = warp_label(row.warp, ru);
+                    let (status, color) = warp_label(row.warp, lang);
                     ui.colored_label(color, status);
                     ui.monospace(number(r.fps));
                     let pcl = ui.monospace(number(r.pcl));
@@ -618,10 +624,10 @@ impl Statistics {
                 ui.colored_label(t::WARN,l("The switch changed or conflicts with the log. Repeat with a stable setting.",
                     "Режим менялся или расходится с логом. Повтори замер без переключений."));
             }
-            comparison_ui(ui, &left.reading, &right.reading, ru);
+            comparison_ui(ui, &left.reading, &right.reading, lang);
         } else if let Some((_, row)) = rows.first() {
             if !row.reading.series.is_empty() {
-                chart(ui, &row.reading, None, ru);
+                chart(ui, &row.reading, None, lang);
             }
         }
         if let Some(i) = remove {
@@ -642,8 +648,8 @@ fn delta(a: Option<f64>, b: Option<f64>, unit: &str) -> String {
     }
 }
 
-fn comparison_ui(ui: &mut egui::Ui, a: &Reading, b: &Reading, ru: bool) {
-    let l = crate::gui::language(ru);
+fn comparison_ui(ui: &mut egui::Ui, a: &Reading, b: &Reading, lang: Language) {
+    let l = language(lang);
     ui.horizontal_wrapped(|ui| {
         ui.strong("B − A");
         ui.label(delta(a.fps, b.fps, "FPS"));
@@ -655,12 +661,12 @@ fn comparison_ui(ui: &mut egui::Ui, a: &Reading, b: &Reading, ru: bool) {
         ));
     });
     if !a.series.is_empty() || !b.series.is_empty() {
-        chart(ui, a, Some(b), ru);
+        chart(ui, a, Some(b), lang);
     }
 }
 
-fn chart(ui: &mut egui::Ui, a: &Reading, b: Option<&Reading>, ru: bool) {
-    let l = crate::gui::language(ru);
+fn chart(ui: &mut egui::Ui, a: &Reading, b: Option<&Reading>, lang: Language) {
+    let l = language(lang);
     let runs = [
         ("A", Some(a), egui::Color32::from_rgb(109, 196, 243)),
         ("B", b, t::WARN),
@@ -762,8 +768,8 @@ fn chart(ui: &mut egui::Ui, a: &Reading, b: Option<&Reading>, ru: bool) {
     }
 }
 
-fn report_ui(ui: &mut egui::Ui, r: &Report, ru: bool) {
-    let l = crate::gui::language(ru);
+fn report_ui(ui: &mut egui::Ui, r: &Report, lang: Language) {
+    let l = language(lang);
     let Some(b) = r.backend else {
         ui.label(l(
             "No supported add-on entries.",
@@ -771,7 +777,7 @@ fn report_ui(ui: &mut egui::Ui, r: &Report, ru: bool) {
         ));
         return;
     };
-    let fg = r.generation_label(ru);
+    let fg = r.generation_label(lang);
     let warp = match r.enabled {
         Some(true) => l("Frame Warp switched on", "Frame Warp включён"),
         Some(false) => l("Frame Warp switched off", "Frame Warp выключен"),
@@ -781,7 +787,7 @@ fn report_ui(ui: &mut egui::Ui, r: &Report, ru: bool) {
         _ => l("Correction status unknown", "Нет подтверждения коррекции"),
     };
     ui.colored_label(t::ACCENT, format!("{}   ·   {fg}   ·   {warp}", b.label()));
-    ui.label(r.evidence(ru));
+    ui.label(r.evidence(lang));
     if r.hud_warning {
         ui.colored_label(t::WARN,l("The log reports HUD separation issues. Check the minimap during turns and enable HUD protection.",
             "В логе есть проблемы с отделением интерфейса. Проверь мини-карту в поворотах и включи защиту интерфейса."));
@@ -922,25 +928,39 @@ mod tests {
                 ..Default::default()
             },
         };
-        for ru in [true, false] {
+        for lang in Language::ALL {
             export_csv(
                 &file,
                 Path::new("C:/Games/witcher3.exe"),
                 &[(0, &row); 10],
-                ru,
+                lang,
             )
             .unwrap();
             let mut reader = csv::ReaderBuilder::new()
-                .delimiter(if ru { b';' } else { b',' })
+                .delimiter(if lang == Language::English {
+                    b','
+                } else {
+                    b';'
+                })
                 .from_path(&file)
                 .unwrap();
+            if lang == Language::Spanish {
+                assert_eq!(&reader.headers().unwrap()[7], "Latencia del PC (ms)");
+            }
             let rows = reader.records().collect::<Result<Vec<_>, _>>().unwrap();
             assert_eq!(rows.len(), 10);
             assert_eq!(&rows[0][0], "witcher3.exe");
             assert_eq!(&rows[0][1], row.reading.timestamp.as_str());
             assert_eq!(&rows[0][3], "v0.7.3");
             assert_eq!(&rows[0][4], "'=2+2");
-            assert_eq!(&rows[0][6], if ru { "77,12" } else { "77.12" });
+            assert_eq!(
+                &rows[0][6],
+                if lang == Language::English {
+                    "77.12"
+                } else {
+                    "77,12"
+                }
+            );
             assert_eq!(&rows[0][7], "");
         }
     }
@@ -992,7 +1012,7 @@ mod tests {
     }
 
     #[test]
-    fn measurements_are_scoped_to_the_selected_game_in_both_languages() {
+    fn measurements_are_scoped_to_the_selected_game_in_all_languages() {
         let dir = tempfile::tempdir().unwrap();
         let exe = dir.path().join("witcher3.exe");
         let ctx = egui::Context::default();
@@ -1026,14 +1046,14 @@ mod tests {
         ] {
             std::fs::write(dir.path().join("ReShade.log"),line).unwrap();
             stats.refresh(&exe);
-            for ru in [true,false] {
-                let mut frame=ctx.run_ui(Default::default(),|ui|stats.page(ui,Some(&exe),None,ru,true));
+            for lang in Language::ALL {
+                let mut frame=ctx.run_ui(Default::default(),|ui|stats.page(ui,Some(&exe),None,lang,true));
                 frame.textures_delta.clear();
                 let has=|s:&str|frame.shapes.iter().any(|a|matches!(&a.shape,egui::Shape::Text(t) if t.galley.text().contains(s)));
                 assert!(has("FG-off") && !has("hidden-run"));
-                assert!(has(if ru {"Экспорт CSV"} else {"Export CSV"}));
+                assert!(has(language(lang)("Export CSV…", "Экспорт CSV…")));
                 assert!(has("SDK 30/30") && has("B − A") && has("FG-on"));
-                assert!(has(if ru {"Импорт CSV"} else {"Import CSV"}));
+                assert!(has(language(lang)("Import CSV…", "Импорт CSV…")));
                 assert!(has(stats.report.as_ref().unwrap().backend.unwrap().label()));
             }
         }

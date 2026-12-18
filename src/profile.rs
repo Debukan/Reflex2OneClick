@@ -625,16 +625,16 @@ mod tests {
     }
 
     #[test]
-    fn both_dialogs_render_in_both_languages() {
+    fn both_dialogs_render_in_all_languages() {
         let tmp = tempfile::tempdir().unwrap();
         let ctx = eframe::egui::Context::default();
         crate::theme::install(&ctx);
         for b in [Backend::Mfg, Backend::Warp] {
             let mut profile = Profile::open(&tmp.path().join("witcher3.exe"), b).unwrap();
             profile.fg = Generation::Seen(Some(2));
-            for russian in [false, true] {
+            for language in crate::i18n::Language::ALL {
                 let mut settings = installer::Settings {
-                    russian,
+                    language,
                     ..Default::default()
                 };
                 let mut frame = ctx.run_ui(Default::default(), |ui| {

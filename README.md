@@ -1,10 +1,10 @@
 # Reflex2OneClick
 
-**0.7.0 Beta** · Windows x64 · English / Русский
+**0.7.0 Beta** · Windows x64 · English / Русский / Español
 
 Install, switch and remove **Reflex2Warp** or **MFG Unlock** for offline DirectX 12 games on Windows x64. Compare FPS and reported PC latency with FrameView. Frame Warp is experimental and can distort the HUD. Results vary by game.
 
-[Руководство на русском](docs/ru.md) · [Install](#install) · [Statistics](#statistics) · [Recovery](#interrupted-operations) · [Build from source](#build-and-cli) · [Changelog](CHANGELOG.md)
+[Русский](docs/ru.md) · [Español](docs/es.md) · [Install](#install) · [Statistics](#statistics) · [Recovery](#interrupted-operations) · [Build from source](#build-and-cli) · [Changelog](CHANGELOG.md)
 
 **Getting the beta.** Check [Releases](https://github.com/Debukan/Reflex2OneClick/releases) for a Windows ZIP marked **Pre-release**. Until a binary is posted, [build from source](#build-and-cli). The manual updater offers stable releases only.
 
@@ -15,7 +15,7 @@ Install, switch and remove **Reflex2Warp** or **MFG Unlock** for offline DirectX
 
 You can switch add-ons without losing their individual settings. See [components and removal](#components-and-removal) before modifying a game with existing mods.
 
-![Statistics with two illustrative FrameView runs](docs/statistics-ru.png)
+![Statistics with two illustrative FrameView runs](docs/statistics-en.png)
 
 The screenshots show the application with sample data. The numbers illustrate the controls and do not predict performance.
 
@@ -23,7 +23,7 @@ The screenshots show the application with sample data. The numbers illustrate th
 
 Extract the Windows ZIP into a writable folder. It includes the app, guides and third-party notices. GitHub's **Source code** archives require a local build.
 
-Choose **Settings → Language → Русский** for the Russian interface. Technical diagnostics, upstream log lines and some system errors stay in English.
+English is the default on first launch. Choose **Settings → Language → Русский** or **Español** to switch. Your selection persists across restarts. Technical diagnostics, upstream log lines and some system errors stay in English.
 
 1. Close the game. Use a 64-bit, offline single-player game with DirectX 12 and native DLSS Super Resolution on an NVIDIA GeForce RTX GPU. Avoid online games and anti-cheat. The file scan can identify some anti-cheat systems.
 2. Run `reflex2oneclick.exe` and select a poster under **Games**. Use **Add a game** for a missing executable. Check the executable and DLSS folder under **Setup**. If several copies exist, select the one the game uses.
@@ -51,7 +51,7 @@ The **Frame Warp** column uses the add-on settings and log. **On** and **Off** u
 
 - **Measure · 30 samples** uses the local NVIDIA FrameView SDK. Switch back to the game. Sampling checks the foreground process against the selected executable's full path. The app collects up to 30 FPS readings at roughly one-second intervals, with up to 60 polling attempts. A short run may contain fewer samples. Latency is averaged over valid PC latency readings for the same process and swap chain. No game files are modified. A missing SDK, inactive game or unsupported metric may leave PC latency unavailable.
 - **Import CSV** reads the latest matching application in `FrameView_Summary.csv` or a per-frame `FrameView_*_Log.csv`. The latter averages positive `MsPCLatency` values and estimates FPS from `MsBetweenPresents`, skipping dropped frames. Use a summary for multiple process IDs or swap chains. When a report contains only application names, check that the correct game produced the CSV. FrameView CSV files do not identify the mod. Use a label.
-- **Export CSV** saves all retained runs for the selected executable, newest first. Even runs outside the eight visible rows are included. English exports use commas and decimal points. Russian exports use semicolons and decimal commas. The report contains the executable name, label and source. Review these before sharing. The export is a comparison report and uses a different format from FrameView imports.
+- **Export CSV** saves all retained runs for the selected executable, newest first. Even runs outside the eight visible rows are included. English exports use commas and decimal points. Russian and Spanish exports use semicolons and decimal commas. The report contains the executable name, label and source. Review these before sharing. The export is a comparison report and uses a different format from FrameView imports.
 - New live runs record local start time and the add-on version when the file hash matches a known build or the installation record. Imported summaries retain a supplied timestamp. Unknown timestamps, versions and latency measurements are blank in the export. Missing historical data is never reconstructed from today's installation.
 - Damaged entries are skipped individually. When saving recovered history, the original payload is retained under `measurements_recovery` in the same local settings file. If the entire measurement payload is invalid JSON, individual entries cannot be recovered automatically.
 - Completed measurements are saved immediately, including while minimized. The table shows the last eight entries for this game, with up to 64 stored across the library. Select **A** as the baseline and **B** as the comparison. Differences are B minus A and percentages use A as the baseline. The newest run defaults to B. The charts plot new live measurements in sample order. Hover to see values. Gaps indicate missing latency samples.

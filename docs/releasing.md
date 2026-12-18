@@ -5,7 +5,7 @@ The project uses manual GitHub releases. CI tests source changes and builds on v
 ## Before packaging
 
 1. Review the diff, untracked files and intended Git history. Check that the fork's destination is `Debukan/Reflex2OneClick`. Keep the original project as `upstream`. Keep local paths, private logs, game files, SDK headers and binaries out of the repository.
-2. Match the package version in Cargo.toml and Cargo.lock to CHANGELOG.md and the Russian guide. Review the README screenshots, component versions, licenses and release notes.
+2. Match the package version in Cargo.toml and Cargo.lock to CHANGELOG.md and the localized guides. Review the README screenshots, component versions, licenses and release notes.
 3. Run the [build checks](../README.md#build-and-cli) with the SDK installed. Repeat with `FRAMEVIEW_SDK` temporarily pointing to a missing directory to test the fallback. Restore the SDK path before the final build.
 4. Use the release path remapping flags in the README. Check that the FrameView bridge was enabled, that the EXE reports the intended version and that **Statistics → Measure · 30 samples** is available. Verify installation, switching, repair, recovery and removal on disposable copies.
 

@@ -5,7 +5,7 @@ about: Report a reproducible installation, recovery, measurement or interface pr
 
 ## What happened?
 
-Describe what you expected, what happened instead and how to reproduce it. English and Russian are welcome.
+Describe what you expected, what happened instead and how to reproduce it. English, Russian and Spanish are welcome.
 
 ## Setup
 

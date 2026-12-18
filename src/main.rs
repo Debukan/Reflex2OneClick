@@ -5,6 +5,7 @@ mod frameview;
 mod game;
 mod gpu;
 mod gui;
+mod i18n;
 mod installer;
 mod library;
 mod logo;

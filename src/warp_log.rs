@@ -1,4 +1,5 @@
 //! Read the last session from ReShade. The two add-ons expose different counters.
+use crate::i18n::{language, Language};
 #[cfg(frameview_sdk)]
 use crate::profile;
 use crate::profile::Generation;
@@ -139,8 +140,8 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn generation_label(&self, ru: bool) -> String {
-        let l = crate::gui::language(ru);
+    pub fn generation_label(&self, lang: Language) -> String {
+        let l = language(lang);
         match self.fg {
             Generation::Unknown => l("FG unknown", "Нет данных о FG").into(),
             Generation::Stopped => l("FG stopped", "Генерация остановлена").into(),
@@ -149,8 +150,8 @@ impl Report {
         }
     }
 
-    pub fn evidence(&self, ru: bool) -> String {
-        let l = crate::gui::language(ru);
+    pub fn evidence(&self, lang: Language) -> String {
+        let l = language(lang);
         let mut items = Vec::new();
         if self.camera {
             items.push(l("camera", "камера"));

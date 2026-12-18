@@ -2,6 +2,7 @@
 
 use crate::app_update::{self, Check, Pending};
 use crate::game::{self, GameStatus};
+use crate::i18n::{language, Language};
 use crate::installer::{self, Settings};
 use crate::library::{self, Game, Store};
 use crate::logo;
@@ -52,10 +53,6 @@ enum LogLine {
     Ok(String),
     Fail(String),
     Plain(String),
-}
-
-pub(crate) fn language(ru: bool) -> impl Fn(&'static str, &'static str) -> &'static str {
-    move |en, translated| if ru { translated } else { en }
 }
 
 pub struct App {
@@ -395,7 +392,7 @@ impl App {
             0
         };
         self.progress_msg =
-            language(settings.russian)("Checking files…", "Проверка файлов…").into();
+            language(settings.language)("Checking files…", "Проверка файлов…").into();
         self.log.clear();
         self.log_expanded = true;
         thread::spawn(move || {
@@ -435,7 +432,7 @@ impl App {
                     .push(match std::fs::write(&p, installer::diagnose(st)) {
                         Ok(()) => LogLine::Ok(format!(
                             "{} {}",
-                            language(self.settings.russian)("Saved", "Сохранено в"),
+                            language(self.settings.language)("Saved", "Сохранено в"),
                             p.display()
                         )),
                         Err(e) => LogLine::Fail(e.to_string()),
@@ -674,7 +671,7 @@ impl App {
         }
     }
     fn pump(&mut self) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         let Some(rx) = &self.rx else { return };
         let mut finished = None;
         loop {
@@ -755,8 +752,8 @@ struct Tile {
     optional: bool,
 }
 
-fn component_tiles(active: Backend, ru: bool) -> [Tile; 4] {
-    let l = language(ru);
+fn component_tiles(active: Backend, lang: Language) -> [Tile; 4] {
+    let l = language(lang);
     let mfg = active == Backend::Mfg;
     [
         Tile {
@@ -826,8 +823,8 @@ fn chip(ui: &mut egui::Ui, text: &str, color: Color32, outlined: bool) {
         });
 }
 
-fn tile(ui: &mut egui::Ui, rect: egui::Rect, tl: &Tile, st: Option<&GameStatus>, ru: bool) {
-    let l = language(ru);
+fn tile(ui: &mut egui::Ui, rect: egui::Rect, tl: &Tile, st: Option<&GameStatus>, lang: Language) {
+    let l = language(lang);
     let ok = st.is_some_and(tl.ok);
     let dashed = tl.optional && !ok;
     let inner = rect.shrink2(Vec2::new(6.0, 4.0));
@@ -936,7 +933,7 @@ impl App {
     }
 
     fn games_page(&mut self, ui: &mut egui::Ui) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         if self.store_icons.is_empty() {
             self.store_icons = load_store_icons(ui.ctx());
         }
@@ -1201,7 +1198,7 @@ impl App {
 
     /// One poster card, and what it was asked to do.
     fn game_card(&self, ui: &mut egui::Ui, rect: egui::Rect, i: usize) -> CardAction {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         let g = &self.games[i];
         let meta = self.meta.get(&i);
         let installed = meta.is_some_and(|m| m.installed);
@@ -1544,7 +1541,7 @@ impl App {
     }
 
     fn poll_app_update(&mut self, ctx: &egui::Context) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         let result = match &self.app_update {
             AppUpdate::Checking(rx) => rx.try_recv().map(|r| r.map(AppUpdate::Checked)),
             AppUpdate::Downloading(rx) => rx.try_recv().map(|r| {
@@ -1572,7 +1569,7 @@ impl App {
     }
 
     fn app_update_controls(&mut self, ui: &mut egui::Ui) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 RichText::new(concat!("Reflex2OneClick ", env!("CARGO_PKG_VERSION")))
@@ -1634,12 +1631,13 @@ impl App {
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
-        let l = language(self.settings.russian);
-        ui.horizontal(|ui| {
-            ui.label("Language / Язык");
-            ui.selectable_value(&mut self.settings.russian, false, "English");
-            ui.selectable_value(&mut self.settings.russian, true, "Русский");
+        ui.horizontal_wrapped(|ui| {
+            ui.label(language(self.settings.language)("Language", "Язык"));
+            for lang in Language::ALL {
+                ui.selectable_value(&mut self.settings.language, lang, lang.name());
+            }
         });
+        let l = language(self.settings.language);
         ui.label(
             RichText::new(l("Settings", "Настройки"))
                 .font(t::sora(16.0))
@@ -1717,7 +1715,7 @@ impl App {
             .clicked()
         {
             self.settings = Settings {
-                russian: self.settings.russian,
+                language: self.settings.language,
                 profiles: std::mem::take(&mut self.settings.profiles),
                 compatibility: std::mem::take(&mut self.settings.compatibility),
                 ..Settings::default()
@@ -1784,8 +1782,8 @@ fn store_mark(
     }
 }
 
-fn about_page(ui: &mut egui::Ui, ru: bool) {
-    let l = language(ru);
+fn about_page(ui: &mut egui::Ui, lang: Language) {
+    let l = language(lang);
     ui.label(
         RichText::new(concat!("Reflex2OneClick ", env!("CARGO_PKG_VERSION"))).font(t::sora(16.0)),
     );
@@ -1827,7 +1825,7 @@ fn about_page(ui: &mut egui::Ui, ru: bool) {
 }
 impl App {
     fn setup_page(&mut self, ui: &mut egui::Ui) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         ui.spacing_mut().item_spacing.y = 12.0;
         // The setup panel was designed at 720 px; keep it from stretching,
         // and give it that width to lay out in even when the window is
@@ -1895,7 +1893,7 @@ impl App {
     }
 
     fn setup_path(&mut self, ui: &mut egui::Ui) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         ui.add_enabled_ui(!self.running && !self.confirm_remove, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -2006,7 +2004,7 @@ impl App {
     }
 
     fn setup_game_details(&mut self, ui: &mut egui::Ui, s: &GameStatus) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         ui.horizontal_wrapped(|ui| {
             chip(
                 ui,
@@ -2071,7 +2069,7 @@ impl App {
         s: &GameStatus,
         selected: &mut Backend,
     ) -> Option<Release> {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         let mut update = None;
         ui.horizontal_wrapped(|ui| {
             ui.label(
@@ -2127,7 +2125,7 @@ impl App {
         selected: Backend,
         switching: bool,
     ) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         let note = if selected == Backend::Mfg {
             l(
                 "Experimental mouse correction. Some games may show HUD distortion. Restart after changing Frame Warp.",
@@ -2200,7 +2198,7 @@ impl App {
     }
 
     fn setup_components(&self, ui: &mut egui::Ui, st: Option<&GameStatus>, active: Backend) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         ui.label(
             RichText::new(l("WHAT IS IN THE GAME FOLDER", "КОМПОНЕНТЫ В ПАПКЕ ИГРЫ"))
                 .font(t::plex_semibold(11.0))
@@ -2210,7 +2208,7 @@ impl App {
         let tile_h = 44.0;
         let row_w = ui.available_width();
         let col_w = ((row_w - gap) / 2.0).floor();
-        let tiles = component_tiles(active, self.settings.russian);
+        let tiles = component_tiles(active, self.settings.language);
         for row in tiles.chunks(2) {
             let (row_rect, _) =
                 ui.allocate_exact_size(Vec2::new(row_w, tile_h), egui::Sense::hover());
@@ -2220,7 +2218,7 @@ impl App {
                     egui::pos2(x, row_rect.top()),
                     Vec2::new(col_w, tile_h),
                 );
-                tile(ui, rect, tl, st, self.settings.russian);
+                tile(ui, rect, tl, st, self.settings.language);
             }
         }
     }
@@ -2233,7 +2231,7 @@ impl App {
         switching: bool,
         update: Option<Release>,
     ) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         let complete = st.is_some_and(GameStatus::complete);
         let can_run =
             st.is_some_and(|s| s.problems.is_empty()) && !self.running && !self.confirm_remove;
@@ -2362,7 +2360,7 @@ impl App {
     }
 
     fn setup_log(&mut self, ui: &mut egui::Ui) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         let hint_h = 34.0;
         let fails = self
             .log
@@ -2498,7 +2496,7 @@ impl eframe::App for App {
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.last_error = Some(
-                language(self.settings.russian)(
+                language(self.settings.language)(
                     "Wait for the file operation to finish before closing.",
                     "Дождись завершения операции с файлами перед закрытием.",
                 )
@@ -2510,7 +2508,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let l = language(self.settings.russian);
+        let l = language(self.settings.language);
         self.poll_app_update(ui.ctx());
         if matches!(
             self.app_update,
@@ -2801,7 +2799,7 @@ l("Choose an offline single-player game with DirectX 12 and DLSS Super Resolutio
                                         .and_then(|r| r.as_ref().ok())
                                         .filter(|s| s.addon || s.mfg)
                                         .map(|s| installer::backend(s)),
-                                    self.settings.russian,
+                                    self.settings.language,
                                     !self.running && self.update_queue.is_empty(),
                                 );
                                 self.statistics.flush_changes(_frame.storage_mut());
@@ -2819,7 +2817,7 @@ l("Choose an offline single-player game with DirectX 12 and DLSS Super Resolutio
                     }
                     Page::About => {
                         egui::ScrollArea::vertical()
-                            .show(ui, |ui| about_page(ui, self.settings.russian));
+                            .show(ui, |ui| about_page(ui, self.settings.language));
                         return;
                     }
                     Page::Setup => {}
@@ -2982,12 +2980,12 @@ mod tests {
 
     #[test]
     fn component_labels_follow_the_selected_mod_and_language() {
-        let warp = component_tiles(Backend::Warp, true);
+        let warp = component_tiles(Backend::Warp, Language::Russian);
         assert_eq!(warp[1].detail, game::ADDON);
         assert_eq!(warp[2].title, "Ввод мыши");
         assert_eq!(warp[2].detail, game::HELPER);
         assert!(!warp[2].optional);
-        let mfg = component_tiles(Backend::Mfg, false);
+        let mfg = component_tiles(Backend::Mfg, Language::English);
         assert_eq!(mfg[1].detail, game::MFG);
         assert_eq!(mfg[2].title, "Frame Warp settings");
         assert_eq!(mfg[2].detail, Backend::Mfg.ini());
@@ -2997,7 +2995,7 @@ mod tests {
     #[test]
     fn installer_status_handles_completion_and_disconnection_in_russian() {
         let mut app = App::from_storage(None, channel().1, channel().0);
-        app.settings.russian = true;
+        app.settings.language = Language::Russian;
         for success in [true, false] {
             let (tx, rx) = channel();
             app.rx = Some(rx);
@@ -3024,14 +3022,14 @@ mod tests {
     fn app_update_stays_idle_until_requested_and_handles_missing_releases() {
         let ctx = egui::Context::default();
         t::install(&ctx);
-        for russian in [false, true] {
+        for lang in Language::ALL {
             let (restart_tx, restart_rx) = channel();
             let mut app = App::from_storage(None, channel().1, restart_tx);
-            app.settings.russian = russian;
+            app.settings.language = lang;
             let mut frame = ctx.run_ui(Default::default(), |ui| app.settings_page(ui));
             frame.textures_delta.clear();
             assert!(matches!(app.app_update, AppUpdate::Idle));
-            let label = language(russian)("Check for updates", "Проверить обновления");
+            let label = language(lang)("Check for updates", "Проверить обновления");
             assert!(frame
                 .shapes
                 .iter()
@@ -3058,14 +3056,14 @@ mod tests {
         app.status = Some(Ok(Arc::new(st)));
         let ctx = egui::Context::default();
         t::install(&ctx);
-        for russian in [false, true] {
-            app.settings.russian = russian;
+        for lang in Language::ALL {
+            app.settings.language = lang;
             let mut frame = ctx.run_ui(Default::default(), |ui| app.setup_page(ui));
             frame.textures_delta.clear();
             let has = |s: &str| {
                 frame.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text()==s))
             };
-            let l = language(russian);
+            let l = language(lang);
             assert!(has(l(
                 "Restore previous files",
                 "Восстановить прежние файлы"
@@ -3132,18 +3130,14 @@ mod tests {
         t::install(&ctx);
         app.log.push(LogLine::Fail("Test".into()));
         std::fs::write(dir.join("MFGAdaUnlock.ini"), "[FrameWarp]").unwrap();
-        for russian in [false, true] {
-            app.settings.russian = russian;
+        for lang in Language::ALL {
+            app.settings.language = lang;
             for b in [Backend::Mfg, Backend::Warp] {
                 app.settings.backend = Some(b);
                 app.log_expanded = b == Backend::Mfg;
                 let mut frame = ctx.run_ui(Default::default(), |ui| app.setup_page(ui));
                 frame.textures_delta.clear();
-                let label = if russian {
-                    "Настройки мода"
-                } else {
-                    "Mod settings"
-                };
+                let label = language(lang)("Mod settings", "Настройки мода");
                 assert!(frame.shapes.iter().any(|shape| {
                     matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == label)
                 }));

@@ -39,7 +39,8 @@ $files = [ordered]@{
     'licenses/FrameView-EULA.txt' = (Get-Item -LiteralPath $FrameViewTerms).FullName
 }
 foreach ($name in 'LICENSE','README.md','CHANGELOG.md','THIRD_PARTY.md','docs/ru.md',
-    'docs/settings-en.png','docs/statistics-ru.png','docs/releasing.md',
+    'docs/es.md','docs/settings-en.png','docs/statistics-en.png',
+    'docs/statistics-ru.png','docs/statistics-es.png','docs/releasing.md',
     'assets/fonts/OFL-Sora.txt','assets/fonts/OFL-IBMPlexSans.txt','assets/fonts/OFL-JetBrainsMono.txt') {
     $files[$name] = (Get-Item -LiteralPath "$root/$name").FullName
 }

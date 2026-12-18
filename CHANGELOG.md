@@ -2,7 +2,8 @@
 
 ## 0.7.0-beta
 
-- Prepare the public beta with English and Russian guides, updated screenshots and a Windows packaging script.
+- Add Spanish to the interface and CSV export. Keep the existing language on upgrade and use English for new installations.
+- Prepare the public beta with English, Russian and Spanish guides, localized screenshots and a Windows packaging script.
 - Allow the manual updater to offer stable 0.7.0 to users of 0.7.0 Beta. Pre-releases stay outside the stable update channel.
 - Keep GitHub Actions read-only and separate verification from release publication.
 

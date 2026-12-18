@@ -1,5 +1,6 @@
 //! Install only verified components. The manifest tracks files created by this application.
 use crate::game::{self, GameStatus, ADDON, HELPER, LATEWARP, MANIFEST, MFG, RESHADE_PROXY};
+use crate::i18n::{language, Language};
 use crate::net::{self, sha256_file, Progress};
 use crate::releases::{Backend, Release, MFG_SHA};
 use anyhow::{bail, ensure, Context, Result};
@@ -197,7 +198,7 @@ fn fetch(
     sha: &str,
     dest: &Path,
     label: &str,
-    ru: bool,
+    lang: Language,
     progress: Progress,
 ) -> Result<()> {
     let cache = net::cache_path(url).context("Invalid component URL")?;
@@ -206,10 +207,7 @@ fn fetch(
         verify(dest, sha)?;
         progress(
             100,
-            &format!(
-                "{label} ({})",
-                crate::gui::language(ru)("cached", "из кеша")
-            ),
+            &format!("{label} ({})", language(lang)("cached", "из кеша")),
         );
         return Ok(());
     }
@@ -239,7 +237,8 @@ pub struct Settings {
     pub release: Option<Release>,
     #[serde(skip)]
     pub rollback: bool,
-    pub russian: bool,
+    #[serde(alias = "russian", deserialize_with = "crate::i18n::read_language")]
+    pub language: Language,
     pub profiles: BTreeMap<String, BTreeMap<String, i32>>,
     pub compatibility: BTreeMap<String, String>,
     pub runtime: Option<PathBuf>,
@@ -255,7 +254,7 @@ fn prepare(
     settings: &Settings,
     progress: Progress,
 ) -> Result<()> {
-    let checking = crate::gui::language(settings.russian)("Checking", "Проверка");
+    let checking = language(settings.language)("Checking", "Проверка");
     if missing.contains(&LATEWARP) {
         progress(5, &format!("{checking} NVIDIA Latewarp 310.7"));
         let p = work.join(LATEWARP);
@@ -268,7 +267,7 @@ fn prepare(
                 LATEWARP_SHA,
                 &p,
                 "NVIDIA Latewarp",
-                settings.russian,
+                settings.language,
                 &|n, s| progress(5 + n / 5, s),
             )?;
         }
@@ -281,7 +280,7 @@ fn prepare(
             &release.sha,
             &archive,
             "Reflex2Warp",
-            settings.russian,
+            settings.language,
             &|n, s| progress(26 + n / 4, s),
         )?;
         let mut zip = zip::ZipArchive::new(fs::File::open(archive)?)?;
@@ -296,7 +295,7 @@ fn prepare(
             &release.sha,
             &work.join(MFG),
             "MFG Unlock",
-            settings.russian,
+            settings.language,
             &|n, s| progress(26 + n / 4, s),
         )?;
     }
@@ -308,7 +307,7 @@ fn prepare(
             SETUP_SHA,
             &setup,
             "ReShade",
-            settings.russian,
+            settings.language,
             &|n, s| progress(52 + n / 3, s),
         )?;
         let mut zip = zip::ZipArchive::new(fs::File::open(setup)?)?;
@@ -483,7 +482,7 @@ pub fn install(st: &GameStatus, settings: &Settings, progress: Progress) -> Resu
         m.previous = m.release.take();
     }
     m.release = Some(release.clone());
-    let l = crate::gui::language(settings.russian);
+    let l = language(settings.language);
     progress(
         WRITING_FILES,
         l("Installing verified files", "Установка проверенных файлов"),
@@ -758,8 +757,8 @@ pub fn diagnose(st: &GameStatus) -> String {
                         .into(),
                 );
             }
-            lines.push(report.generation_label(false));
-            lines.push(report.evidence(false));
+            lines.push(report.generation_label(Language::English));
+            lines.push(report.evidence(Language::English));
             if report.hud_warning {
                 lines
                     .push("HUD separation issues recorded. Check the minimap during turns.".into());

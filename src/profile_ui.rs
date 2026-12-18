@@ -5,8 +5,7 @@ use crate::theme as t;
 use eframe::egui::{self, RichText};
 
 pub fn editor(ctx: &egui::Context, p: &mut Profile, settings: &mut Settings) -> bool {
-    let ru = settings.russian;
-    let l = crate::gui::language(ru);
+    let l = crate::i18n::language(settings.language);
 
     let mut close = false;
     let modal = egui::Modal::new("game-profile".into()).show(ctx, |ui| {
@@ -88,14 +87,15 @@ pub fn editor(ctx: &egui::Context, p: &mut Profile, settings: &mut Settings) -> 
 }
 
 fn controls(ui: &mut egui::Ui, p: &mut Profile, settings: &mut Settings, name: &str) {
-    let ru = settings.russian;
-    let l = crate::gui::language(ru);
+    let l = crate::i18n::language(settings.language);
     let warp = p.backend == Backend::Warp;
     ui.horizontal_wrapped(|ui| {
         let fg = match p.fg {
             Generation::Unknown => l("No FG evidence", "Нет данных о генерации").into(),
             Generation::Stopped => l("FG stopped", "Генерация остановлена").into(),
-            Generation::Seen(Some(n)) => format!("Frame Generation ×{n}"),
+            Generation::Seen(Some(n)) => {
+                format!("{} ×{n}", l("Frame Generation", "Генерация кадров"))
+            }
             Generation::Seen(None) => l("FG detected", "Обнаружена генерация").into(),
         };
         ui.label(RichText::new(format!("ReShade.log   ·   {fg}")).font(t::plex_semibold(13.)));
@@ -149,7 +149,7 @@ fn controls(ui: &mut egui::Ui, p: &mut Profile, settings: &mut Settings, name: &
     let mut last_overlay = false;
     for field in p.backend.fields() {
         let key = field.key;
-        let label = if ru { field.ru } else { field.en };
+        let label = l(field.en, field.ru);
         if key.starts_with("PerfOverlay") && !last_overlay {
             ui.separator();
             last_overlay = true;
